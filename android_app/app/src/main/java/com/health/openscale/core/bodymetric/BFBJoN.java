@@ -27,9 +27,9 @@ public class BFBJoN extends EstimatedFatMetric {
     @Override
     public float getFat(ScaleUser user, ScaleData data) {
         if (user.isMale()) {
-            return (data.getBMI(user.body_height) * 1.2f) + (user.getAge() * 0.23f) - 16.2f;
+            return (data.getBMI(user.body_height) * 1.2f) + (user.getAge(data.getDateTime()) * 0.23f) - 16.2f;
         }
 
-        return (data.getBMI(user.body_height) * 1.2f) + (user.getAge() * 0.23f) - 5.4f;
+        return (data.getBMI(user.body_height) * 1.2f) + (user.getAge(data.getDateTime()) * 0.23f) - 5.4f;
     }
 }
