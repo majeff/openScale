@@ -27,9 +27,9 @@ public class BFEddy extends EstimatedFatMetric {
     @Override
     public float getFat(ScaleUser user, ScaleData data) {
         if (user.isMale()) {
-            return (1.281f* data.getBMI(user.body_height)) - 10.13f;
+            return (1.281f* data.getBMI(user.getBodyHeight())) - 10.13f;
         }
 
-        return (1.48f* data.getBMI(user.body_height)) - 7.0f;
+        return (1.48f* data.getBMI(user.getBodyHeight())) - 7.0f;
     }
 }

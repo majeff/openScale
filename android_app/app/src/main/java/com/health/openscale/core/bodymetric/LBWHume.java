@@ -28,9 +28,9 @@ public class LBWHume extends EstimatedLBWMetric {
     @Override
     public float getLBW(ScaleUser user, ScaleData data) {
         if (user.isMale()) {
-            return (0.32810f * data.getWeight()) + (0.33929f * user.body_height) - 29.5336f;
+            return (0.32810f * data.getWeight()) + (0.33929f * user.getBodyHeight()) - 29.5336f;
         }
 
-        return (0.29569f * data.getWeight()) + (0.41813f * user.body_height) - 43.2933f;
+        return (0.29569f * data.getWeight()) + (0.41813f * user.getBodyHeight()) - 43.2933f;
     }
 }
