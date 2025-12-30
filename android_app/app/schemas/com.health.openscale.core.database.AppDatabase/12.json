@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "b564ae57296a33a2cc5fa16fb60a8d3d",
+    "identityHash": "2c6d48ddefaa85707983de54030ef0e6",
     "entities": [
       {
         "tableName": "User",
@@ -393,19 +393,19 @@
         "indices": [
           {
             "name": "index_MeasurementType_key",
-            "unique": true,
+            "unique": false,
             "columnNames": [
               "key"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_MeasurementType_key` ON `${TABLE_NAME}` (`key`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_MeasurementType_key` ON `${TABLE_NAME}` (`key`)"
           }
         ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b564ae57296a33a2cc5fa16fb60a8d3d')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2c6d48ddefaa85707983de54030ef0e6')"
     ]
   }
 }
