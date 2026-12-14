@@ -25,6 +25,7 @@ import com.health.openscale.core.bluetooth.scales.ActiveEraBF06Handler
 import com.health.openscale.core.bluetooth.scales.AfuB1Handler
 import com.health.openscale.core.bluetooth.scales.BeurerBF450Handler
 import com.health.openscale.core.bluetooth.scales.BeurerSanitasHandler
+import com.health.openscale.core.bluetooth.scales.BodecoderHandler
 import com.health.openscale.core.bluetooth.scales.BodyConnectHandler
 import com.health.openscale.core.bluetooth.scales.BodyPod2Handler
 import com.health.openscale.core.bluetooth.scales.CultSmartScaleProHandler
@@ -229,6 +230,9 @@ object ScaleCatalog {
         device("PICOOC-L") claimedBy PicoocBroadcastHandler::class.java,
         device("Beurer BF450") claimedBy BeurerBF450Handler::class.java,
         device("BIA SCALE", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
+        device("Bodecoder_CHL818", SERVICE_FFB0) claimedBy BodecoderHandler::class.java,
+        device("Bodecoder_CHL618", SERVICE_FFB0) claimedBy BodecoderHandler::class.java,
+        device("BDR_SE208", SERVICE_FFB0) claimedBy BodecoderHandler::class.java,
         device("meditive", SERVICE_FFB0) claimedBy TaylorBIAHandler::class.java,
         device("RYFIT") claimedBy RyFitHandler::class.java,
         device("CULT Smart Scale Pro") claimedBy CultSmartScaleProHandler::class.java,
@@ -267,6 +271,7 @@ object ScaleCatalog {
         device("1byone scale") claimedBy OneByoneNewHandler::class.java,
         device("XMTZC14HM") claimedBy MiScaleS400Handler::class.java,
         device("MIJIA SCALE S800") claimedBy XiaomiS800Handler::class.java,
+        device("Xiaomi 8-Electrode Scale 915F") claimedBy XiaomiS800Handler::class.java,
         device("Xiaomi Scale S200 3456") claimedBy XiaomiS800Handler::class.java,
         ScannedDeviceInfo(
             name = "",

@@ -27,6 +27,7 @@ data class User(
     val icon: UserIcon = UserIcon.IC_DEFAULT,
     val birthDate: Long,
     val gender: GenderType,
+    val isAsian: Boolean = true,
     val heightCm: Float,
     val activityLevel: ActivityLevel,
     val useAssistedWeighing: Boolean,

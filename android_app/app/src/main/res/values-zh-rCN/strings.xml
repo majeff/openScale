@@ -32,6 +32,9 @@
     <string name="user_detail_label_name">姓名</string>
     <string name="user_detail_label_height">身高</string>
     <string name="user_detail_label_gender">性别</string>
+    <string name="user_detail_label_ethnicity">身体成分设定</string>
+    <string name="user_ethnicity_asian">亚洲人</string>
+    <string name="user_ethnicity_western">西方人</string>
     <string name="gender_male">男性</string>
     <string name="gender_female">女性</string>
     <string name="user_detail_label_birth_date">生日</string>

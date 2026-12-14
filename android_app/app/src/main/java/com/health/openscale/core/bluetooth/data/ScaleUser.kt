@@ -29,6 +29,7 @@ data class ScaleUser (
     var birthday: Date = Date(),
     var bodyHeight: Float = -1f, // always in cm
     var gender: GenderType = GenderType.MALE,
+    var isAsian: Boolean = true,
     var initialWeight: Float = 0f, // always in kg
     var goalWeight: Float = 0f, // always in kg
     var scaleUnit: WeightUnit = WeightUnit.KG,

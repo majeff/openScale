@@ -50,6 +50,9 @@
     <string name="user_detail_label_name">名前</string>
     <string name="user_detail_label_height">身長</string>
     <string name="user_detail_label_gender">性別</string>
+    <string name="user_detail_label_ethnicity">体組成プロフィール</string>
+    <string name="user_ethnicity_asian">アジア人</string>
+    <string name="user_ethnicity_western">欧米人</string>
     <string name="gender_male">男性</string>
     <string name="gender_female">女性</string>
     <string name="amputation_correction_label">切断矯正</string>

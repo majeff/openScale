@@ -28,6 +28,7 @@ import com.health.openscale.core.bluetooth.scales.AiLinkBroadcastHandler
 import com.health.openscale.core.bluetooth.scales.FitTrackDaraHandler
 import com.health.openscale.core.bluetooth.scales.ScaleupHandler
 import com.health.openscale.core.bluetooth.scales.ActiveEraBF06Handler
+import com.health.openscale.core.bluetooth.scales.BodecoderHandler
 import com.health.openscale.core.bluetooth.scales.CultSmartScaleProHandler
 import com.health.openscale.core.bluetooth.scales.BeurerSanitasHandler
 import com.health.openscale.core.bluetooth.scales.BroadcastScaleAdapter
@@ -164,6 +165,7 @@ class ScaleFactory @Inject constructor(
             ::OmronWlcHandler,
             ::BeurerBF450Handler,
             ::TaylorBIAHandler,
+            ::BodecoderHandler,
             ::RyFitHandler,
             ::CultSmartScaleProHandler,
             ::RealmeSmartScaleHandler,

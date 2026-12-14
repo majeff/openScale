@@ -166,7 +166,7 @@ androidComponents {
     onVariants { variant ->
         // Include the version number for every build type except debug.
         val baseName = if (variant.buildType == "debug") {
-            "openScale-${variant.buildType}"
+            "openScale-debug-${android.defaultConfig.versionName}-${buildTimeFileStamp()}"
         } else {
             "openScale-${android.defaultConfig.versionName}-${variant.buildType}"
         }
@@ -294,6 +294,9 @@ fun gitSha(): String {
     System.getenv("GIT_SHA")?.takeIf { it.isNotBlank() }?.let { return it }
     return safeExec("git", "rev-parse", "--short", "HEAD")
 }
+
+fun buildTimeFileStamp(): String =
+    SimpleDateFormat("yyyyMMddHHmm").format(Date())
 
 fun buildTimeUtc(): String {
     System.getenv("BUILD_TIME_UTC")?.takeIf { it.isNotBlank() }?.let { return it }

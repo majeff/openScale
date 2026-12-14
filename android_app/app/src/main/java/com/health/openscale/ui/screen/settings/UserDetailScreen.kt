@@ -139,6 +139,7 @@ fun UserDetailScreen(
         }
     }
     var gender by remember { mutableStateOf(user?.gender ?: GenderType.MALE) }
+    var isAsian by remember(user) { mutableStateOf(user?.isAsian ?: true) }
     var genderExpanded by remember { mutableStateOf(false) }
     var heightInputUnit by remember { mutableStateOf(UnitType.CM) }
     var heightValueString by remember { mutableStateOf("") }
@@ -245,7 +246,7 @@ fun UserDetailScreen(
 
         val newUserToSave = User(
             id = 0, name = name, icon = selectedIcon, birthDate = birthDate,
-            gender = gender, heightCm = finalHeightCm, activityLevel = activityLevel,
+            gender = gender, isAsian = isAsian, heightCm = finalHeightCm, activityLevel = activityLevel,
             useAssistedWeighing = useAssistedWeighing, amputations = amputations
         )
         // The ViewModel owns the coroutine (create user + goals + select) and reports via snackbar.
@@ -271,7 +272,7 @@ fun UserDetailScreen(
         }
 
         val updatedUser = currentLoadedUser.copy(
-            name = name, icon = selectedIcon, birthDate = birthDate, gender = gender,
+            name = name, icon = selectedIcon, birthDate = birthDate, gender = gender, isAsian = isAsian,
             heightCm = finalHeightCm, activityLevel = activityLevel, useAssistedWeighing = useAssistedWeighing,
             amputations = amputations
         )
@@ -411,6 +412,28 @@ fun UserDetailScreen(
                     )
                 }
             }
+        }
+
+        Box {
+            OutlinedTextField(
+                value = stringResource(if (isAsian) R.string.user_ethnicity_asian else R.string.user_ethnicity_western),
+                onValueChange = {},
+                label = { Text(stringResource(R.string.user_detail_label_ethnicity)) },
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = true,
+                trailingIcon = {
+                    Switch(
+                        checked = isAsian,
+                        onCheckedChange = null,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable { isAsian = !isAsian }
+            )
         }
 
         ExposedDropdownMenuBox(

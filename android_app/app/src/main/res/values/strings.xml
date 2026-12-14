@@ -72,6 +72,9 @@
     <string name="user_detail_label_name">Name</string>
     <string name="user_detail_label_height">Height</string>
     <string name="user_detail_label_gender">Gender</string>
+    <string name="user_detail_label_ethnicity">Body composition profile</string>
+    <string name="user_ethnicity_asian">Asian</string>
+    <string name="user_ethnicity_western">Western</string>
     <string name="gender_male">Male</string>
     <string name="gender_female">Female</string>
     <string name="amputation_correction_label">Amputation correction</string>

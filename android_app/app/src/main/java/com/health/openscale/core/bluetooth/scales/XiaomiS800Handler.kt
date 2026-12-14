@@ -96,7 +96,11 @@ class XiaomiS800Handler : ScaleDeviceHandler() {
         private const val SETTINGS_KEY_BIND_KEY = "s800_bind_key"
         private const val SETTINGS_KEY_S200_LAST_STAMP = "s200_last_stamp"
 
-        private val KNOWN_NAME_PATTERNS = listOf("MIJIA SCALE S800", "MS116")
+        private val KNOWN_NAME_PATTERNS = listOf(
+            "MIJIA SCALE S800",
+            "MS116",
+            "XIAOMI 8-ELECTRODE SCALE",
+        )
         private val S200_NAME_PATTERNS = listOf("SCALE S200", "MJTZC02YM")
 
         private val SERVICE_UUID_FE95 =

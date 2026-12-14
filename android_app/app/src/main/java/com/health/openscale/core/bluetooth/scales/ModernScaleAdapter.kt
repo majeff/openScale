@@ -467,6 +467,7 @@ abstract class ModernScaleAdapter(
             }
             runCatching { bodyHeight = u.heightCm }
             runCatching { gender = u.gender }
+            runCatching { isAsian = u.isAsian }
             runCatching { activityLevel = u.activityLevel }
 
             runCatching {
