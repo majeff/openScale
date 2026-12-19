@@ -170,6 +170,12 @@
   <string name="measurement_type_diastolic_pressure">舒張壓</string>
   <string name="measurement_type_blood_glucose">血糖</string>
   <string name="measurement_type_uric_acid">尿酸</string>
+  <string name="measurement_type_glucose_meal_context">血糖餐別</string>
+  <string name="glucose_meal_fasting">空腹</string>
+  <string name="glucose_meal_before">餐前</string>
+  <string name="glucose_meal_after">餐後</string>
+  <string name="glucose_meal_general">一般</string>
+  <string name="glucose_meal_clear">未指定</string>
   <string name="measurement_type_impedance">阻抗（高頻）</string>
   <string name="measurement_type_impedance_low">阻抗（低頻）</string>
   <string name="measurement_type_ecw">細胞外水分</string>

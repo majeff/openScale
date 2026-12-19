@@ -227,4 +227,20 @@ class MigrationTest {
             MeasurementType.DIASTOLIC_PRESSURE, MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID
         ).forEach { key -> assertThat(types.count { it.identity == key.identity }).isEqualTo(1) }
     }
+
+    @Test
+    fun migration22To23_addsMealContextWithoutRemovingExistingData(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val repo = RoomTestSupport.repositoryFor(opened)
+        val types = repo.getAllMeasurementTypes().first()
+        val meal = types.single { it.key == MeasurementType.GLUCOSE_MEAL_CONTEXT }
+        assertThat(meal.inputType).isEqualTo(InputFieldType.TEXT)
+        assertThat(meal.isEnabled).isTrue()
+        assertThat(repo.getMeasurementsWithValuesForUser(1).first()).isNotEmpty()
+    }
 }

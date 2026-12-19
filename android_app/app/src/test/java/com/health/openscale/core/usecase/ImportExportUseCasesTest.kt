@@ -474,6 +474,25 @@ class ImportExportUseCasesTest {
                     name = "Legacy ${key.identity}", inputType = InputFieldType.FLOAT, unit = UnitType.NONE)
             ).toInt()
         }
+
+        @Test
+        fun csvRoundTrip_preservesGlucoseMealContext() = runBlocking {
+            val types = repo.getAllMeasurementTypes().first().associateBy { it.key }
+            val glucose = types.getValue(MeasurementType.BLOOD_GLUCOSE)
+            val meal = types.getValue(MeasurementType.GLUCOSE_MEAL_CONTEXT)
+            repo.deleteAllMeasurementsForUser(userId)
+            val id = db.measurementDao().insert(Measurement(userId = userId, timestamp = 1_741_000_000_000L)).toInt()
+            db.measurementValueDao().insert(MeasurementValue(measurementId = id, typeId = glucose.id, floatValue = 100f))
+            db.measurementValueDao().insert(MeasurementValue(measurementId = id, typeId = meal.id, textValue = "after_meal"))
+            val file = File(context.cacheDir, "glucose-meal-${System.nanoTime()}.csv")
+            val uri = Uri.fromFile(file)
+            useCases.exportUserToCsv(userId, uri, context.contentResolver).getOrThrow()
+            repo.deleteAllMeasurementsForUser(userId)
+            useCases.importUserFromCsv(userId, uri, context.contentResolver).getOrThrow()
+            val values = repo.getMeasurementsWithValuesForUser(userId).first().single().values
+            assertThat(values.single { it.type.id == meal.id }.value.textValue).isEqualTo("after_meal")
+            assertThat(values.single { it.type.id == glucose.id }.value.floatValue).isEqualTo(100f)
+        }
         repo.deleteAllMeasurementsForUser(userId)
         val mId = db.measurementDao().insert(Measurement(userId = userId, timestamp = 1_741_000_000_000L)).toInt()
         keys.forEachIndexed { index, key ->

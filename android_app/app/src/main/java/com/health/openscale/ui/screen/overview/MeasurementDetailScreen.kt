@@ -87,6 +87,7 @@ import androidx.core.content.FileProvider
 import androidx.navigation.NavController
 import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
+import com.health.openscale.core.data.GlucoseMealContext
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
@@ -128,7 +129,7 @@ internal enum class MeasurementEntryCategory {
             MeasurementType.SOURCE, MeasurementType.COMMENT,
         )
         val pressure = setOf(MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE)
-        val metabolic = setOf(MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID)
+        val metabolic = setOf(MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID, MeasurementType.GLUCOSE_MEAL_CONTEXT)
         return when (this) {
             ALL -> true
             BODY -> type.key !in pressure && type.key !in metabolic
@@ -143,6 +144,9 @@ internal enum class MeasurementEntryCategory {
         val supplied = relevant.filter { !values[it.id].isNullOrBlank() }
         if (supplied.any { type -> values[type.id]?.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true }) return false
         val keys = supplied.map { it.key }.toSet()
+        val mealType = types.firstOrNull { it.key == MeasurementType.GLUCOSE_MEAL_CONTEXT }
+        val meal = mealType?.let { values[it.id] }
+        if (!meal.isNullOrBlank() && MeasurementType.BLOOD_GLUCOSE !in keys) return false
         return when (this) {
             BLOOD_PRESSURE -> MeasurementType.SYSTOLIC_PRESSURE in keys && MeasurementType.DIASTOLIC_PRESSURE in keys
             GLUCOSE_URIC_ACID -> MeasurementType.BLOOD_GLUCOSE in keys || MeasurementType.URIC_ACID in keys
@@ -588,7 +592,10 @@ fun MeasurementDetailScreen(
                             currentValueForIncrementDecrement = null
                         }
                         else -> { // For FLOAT, INT, TEXT
-                            displayValue = valuesState[type.id] ?: ""
+                            val raw = valuesState[type.id] ?: ""
+                            displayValue = if (type.key == MeasurementType.GLUCOSE_MEAL_CONTEXT) {
+                                GlucoseMealContext.display(context, raw)
+                            } else raw
                             currentValueForIncrementDecrement = valuesState[type.id]
                         }
                     }
@@ -695,7 +702,31 @@ fun MeasurementDetailScreen(
                 )
             }
             InputFieldType.TEXT -> {
-                TextInputDialog(
+                if (currentType.key == MeasurementType.GLUCOSE_MEAL_CONTEXT) {
+                    AlertDialog(
+                        onDismissRequest = { dialogTargetType = null },
+                        title = { Text(dialogTitle) },
+                        text = {
+                            Column {
+                                GlucoseMealContext.entries.forEach { option ->
+                                    TextButton(onClick = {
+                                        valuesState[currentType.id] = option.storedValue
+                                        dialogTargetType = null
+                                    }) { Text(stringResource(option.label)) }
+                                }
+                                TextButton(onClick = {
+                                    valuesState.remove(currentType.id)
+                                    dialogTargetType = null
+                                }) { Text(stringResource(R.string.glucose_meal_clear)) }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { dialogTargetType = null }) {
+                                Text(stringResource(android.R.string.cancel))
+                            }
+                        },
+                    )
+                } else TextInputDialog(
                     title = dialogTitle,
                     initialValue = initialDialogValue,
                     measurementIcon = measurementTypeIcon,

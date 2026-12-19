@@ -188,6 +188,12 @@
     <string name="measurement_type_diastolic_pressure">Diastolic pressure</string>
     <string name="measurement_type_blood_glucose">Blood glucose</string>
     <string name="measurement_type_uric_acid">Uric acid</string>
+    <string name="measurement_type_glucose_meal_context">Glucose meal context</string>
+    <string name="glucose_meal_fasting">Fasting</string>
+    <string name="glucose_meal_before">Before meal</string>
+    <string name="glucose_meal_after">After meal</string>
+    <string name="glucose_meal_general">General</string>
+    <string name="glucose_meal_clear">Not specified</string>
     <string name="measurement_category_title">Choose measurement type</string>
     <string name="measurement_category_all">All</string>
     <string name="measurement_category_empty">No measurements in this category.</string>

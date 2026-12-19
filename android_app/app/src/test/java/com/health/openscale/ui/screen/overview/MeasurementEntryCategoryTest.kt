@@ -47,6 +47,8 @@ class MeasurementEntryCategoryTest {
         assertThat(MeasurementEntryCategory.GLUCOSE_URIC_ACID.includes(uricAcid)).isTrue()
         assertThat(MeasurementEntryCategory.BODY.includes(weight)).isTrue()
         assertThat(MeasurementEntryCategory.BODY.includes(glucose)).isFalse()
+        assertThat(MeasurementEntryCategory.BODY.includes(type(MeasurementType.GLUCOSE_MEAL_CONTEXT))).isFalse()
+        assertThat(MeasurementEntryCategory.GLUCOSE_URIC_ACID.includes(type(MeasurementType.GLUCOSE_MEAL_CONTEXT))).isTrue()
         assertThat(MeasurementEntryCategory.ALL.includes(glucose)).isTrue()
     }
 
@@ -62,6 +64,9 @@ class MeasurementEntryCategoryTest {
         assertThat(metabolic.isComplete(types, emptyMap())).isFalse()
         assertThat(metabolic.isComplete(types, mapOf(value(MeasurementType.BLOOD_GLUCOSE, "NaN")))).isFalse()
         assertThat(metabolic.isComplete(types, mapOf(value(MeasurementType.URIC_ACID, "6.2")))).isTrue()
+        val meal = value(MeasurementType.GLUCOSE_MEAL_CONTEXT, "after_meal")
+        assertThat(metabolic.isComplete(types, mapOf(value(MeasurementType.URIC_ACID, "6.2"), meal))).isFalse()
+        assertThat(metabolic.isComplete(types, mapOf(value(MeasurementType.BLOOD_GLUCOSE, "100"), meal))).isTrue()
     }
 
     @Test
@@ -74,6 +79,7 @@ class MeasurementEntryCategoryTest {
         assertThat(MeasurementOverviewCategory.BODY.matches(pressure)).isFalse()
         assertThat(MeasurementOverviewCategory.GLUCOSE_URIC_ACID.matches(glucose)).isTrue()
         assertThat(MeasurementOverviewCategory.BODY.matches(glucose)).isFalse()
+        assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.GLUCOSE_MEAL_CONTEXT)))).isFalse()
         assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.HEART_RATE)))).isTrue()
         assertThat(MeasurementOverviewCategory.BLOOD_PRESSURE.matches(listOf(type(MeasurementType.HEART_RATE)))).isFalse()
         assertThat(MeasurementOverviewCategory.entries.all { it.matches(mixed) }).isTrue()

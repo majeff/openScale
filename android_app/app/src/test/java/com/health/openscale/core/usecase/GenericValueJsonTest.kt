@@ -118,6 +118,19 @@ class GenericValueJsonTest {
     }
 
     @Test
+    fun glucoseMealContextRoundTripsWithoutInterpretingUnknownValues() {
+        val meal = MeasurementType(
+            id = 102, identity = MeasurementType.GLUCOSE_MEAL_CONTEXT.identity,
+            inputType = InputFieldType.TEXT, unit = UnitType.NONE,
+        )
+        for (text in listOf("before_meal", "future_value")) {
+            val json = GenericValueJson.build(listOf(value(meal.id, text = text)), mapOf(meal.id to meal))
+            val parsed = GenericValueJson.parse(json, listOf(meal)).single().second
+            assertThat(parsed.textValue).isEqualTo(text)
+        }
+    }
+
+    @Test
     fun bloodPressurePairRoundTripsInMillimetersOfMercury() {
         val systolic = MeasurementType(id = 100, identity = MeasurementType.SYSTOLIC_PRESSURE.identity, unit = UnitType.MMHG)
         val diastolic = MeasurementType(id = 101, identity = MeasurementType.DIASTOLIC_PRESSURE.identity, unit = UnitType.MMHG)

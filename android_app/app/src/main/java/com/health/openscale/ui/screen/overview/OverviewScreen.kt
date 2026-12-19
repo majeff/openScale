@@ -111,6 +111,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.GlucoseMealContext
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.ui.screen.dialog.highlightTags
@@ -1080,7 +1081,11 @@ fun MeasurementValueRow(
     val displayValue = when (type.inputType) {
         InputFieldType.FLOAT -> originalValue.floatValue?.let { LocaleUtils.formatValueForDisplay(it.toString(), type.unit) }
         InputFieldType.INT   -> originalValue.intValue?.let { LocaleUtils.formatValueForDisplay(it.toString(), type.unit) }
-        InputFieldType.TEXT  -> originalValue.textValue
+        InputFieldType.TEXT  -> originalValue.textValue?.let {
+            if (type.key == MeasurementType.GLUCOSE_MEAL_CONTEXT)
+                GlucoseMealContext.display(context, it)
+            else it
+        }
         InputFieldType.DATE  -> originalValue.dateValue?.let { DateFormat.getDateInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
         InputFieldType.TIME  -> originalValue.dateValue?.let { DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
         InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null

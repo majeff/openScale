@@ -635,7 +635,7 @@ class ImportExportUseCases @Inject constructor(
         private const val identityColumnPrefix = "identity:"
         private val clinicalKeys = setOf(
             MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
-            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID,
+            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID, MeasurementType.GLUCOSE_MEAL_CONTEXT,
         )
         private val PHOTO_FILE_NAME = Regex("^[A-Za-z0-9._-]+\\.jpe?g$", RegexOption.IGNORE_CASE)
     }

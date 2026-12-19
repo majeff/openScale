@@ -357,6 +357,14 @@ data class MeasurementType(
             listOf(UnitType.URIC_ACID_MG_DL, UnitType.URIC_ACID_UMOL_L), 0xFF00897B,
             MeasurementTypeIcon.IC_M_GLUCOSE
         )
+        val GLUCOSE_MEAL_CONTEXT: Key<String> = reg(
+            Key(
+                BUILTIN_PREFIX + "glucose_meal_context", R.string.measurement_type_glucose_meal_context,
+                InputFieldType.TEXT, UnitType.NONE, NONE_UNIT, listOf(InputFieldType.TEXT),
+                UnitType.NONE, 0xFFFB8C00.toInt(), MeasurementTypeIcon.IC_M_GLUCOSE,
+                false, true, false, false, false
+            )
+        )
 
         /** All predefined keys, in canonical display order. */
         val allKeys: List<Key<*>> = ordered.toList()

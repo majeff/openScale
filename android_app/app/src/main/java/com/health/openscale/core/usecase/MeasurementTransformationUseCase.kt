@@ -411,7 +411,7 @@ class MeasurementTransformationUseCase @Inject constructor(
     ): List<MeasurementValue> {
         val clinicalTypes = setOf(
             MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
-            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID,
+            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID, MeasurementType.GLUCOSE_MEAL_CONTEXT,
         )
         // A standalone clinical reading must not become the predecessor of a body measurement.
         val previous = query.getMeasurementsForUser(measurement.userId).first()

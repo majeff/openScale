@@ -29,6 +29,7 @@ internal enum class MeasurementOverviewCategory(@StringRes val title: Int) {
             ALL -> true
             BODY -> types.any {
                 it.key !in pressure && it.key !in metabolic && it.key !in common &&
+                    it.key != MeasurementType.GLUCOSE_MEAL_CONTEXT &&
                     (it.key != MeasurementType.HEART_RATE || !hasPressure)
             }
             BLOOD_PRESSURE -> hasPressure
