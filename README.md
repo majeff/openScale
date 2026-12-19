@@ -20,11 +20,6 @@ openScale 是開放原始碼的體重與身體數據紀錄工具，可顯示圖�
 | 裝置 | 本 fork 狀態 |
 | --- | --- |
 | Bodecoder SE208（`BDR_SE208`） | 已有裝置處理器，並以實際結果封包建立[解析測試](android_app/app/src/test/java/com/health/openscale/core/bluetooth/scales/BodecoderHandlerTest.kt)。 |
-| 三諾 Sinocare 體重計（廣播名稱 `Weight Scale`） | 已有僅讀取體重廣播的[處理器](android_app/app/src/main/java/com/health/openscale/core/bluetooth/scales/SinocareHandler.kt)及[封包測試](android_app/app/src/test/java/com/health/openscale/core/bluetooth/scales/SinocareHandlerTest.kt)，不代表支援三諾血糖機。 |
-| 三諾 EA-19 | 曾進行原廠 App 藍牙連線觀察；openScale 協定與量測同步尚未完成或驗證。 |
-| 三諾 EA-26 Pro | 曾進行原廠 App 藍牙連線觀察，當時沒有量測紀錄；openScale 同步尚未完成或驗證。 |
-| U32 血壓計 | 曾以原廠 App 量測及同步；openScale 協定與量測同步尚未完成或驗證。 |
-| 魚躍 GU100 | 列入後續測試；本次尚未驗證其藍牙及量測同步。 |
 
 沒有藍牙或尚未支援的裝置，可先手動輸入量測資料。
 

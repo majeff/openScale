@@ -26,10 +26,6 @@ Monitor and track your weight, BMI, body fat, body water, muscle and other body 
 For this fork, the authoritative source is its [handler registry](android_app/app/src/main/java/com/health/openscale/core/bluetooth/ScaleFactory.kt) and each handler's `models` declarations. The [device recognition test catalog](android_app/app/src/test/java/com/health/openscale/core/bluetooth/ScaleCatalog.kt) contains test cases, not a list of devices verified end to end.
 
 - Bodecoder SE208 (`BDR_SE208`): a handler and a test using a captured result packet are present.
-- Sinocare scale (`Weight Scale`): a weight-only broadcast handler exists; it does not support Sinocare glucose meters.
-- Sinocare EA-19 and EA-26 Pro: vendor-app connections were observed, but openScale synchronization is not implemented or validated.
-- U32 blood pressure monitor: a vendor-app measurement and sync were observed; openScale synchronization is not implemented or validated.
-- Yuwell GU100: planned for testing; Bluetooth and measurement synchronization have not been verified in this work.
 
 For scales without Bluetooth, or Bluetooth scales not (yet) supported by openScale, measurements can be manually entered in a quick and easy way.
 
