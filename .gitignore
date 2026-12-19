@@ -67,3 +67,6 @@ fastlane/README.md
 
 # Bundler lock file (fastlane is only run locally)
 Gemfile.lock
+
+.github
+.vscode/
