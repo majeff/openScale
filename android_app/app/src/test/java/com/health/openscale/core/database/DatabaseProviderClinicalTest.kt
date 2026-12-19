@@ -167,12 +167,13 @@ class DatabaseProviderClinicalTest {
     }
 
     @Test
-    fun snapshotApiReportsV6AndDistinguishesEmptyFromQueryFailure() {
+    fun snapshotApiReportsV7AndDistinguishesEmptyFromQueryFailure() {
         val metaUri = Uri.parse("content://${DatabaseProvider.AUTHORITY}/meta")
         provider.query(metaUri, null, null, null, null)!!.use { cursor ->
             assertThat(cursor.moveToFirst()).isTrue()
-            assertThat(cursor.getInt(cursor.getColumnIndexOrThrow("apiVersion"))).isEqualTo(6)
+            assertThat(cursor.getInt(cursor.getColumnIndexOrThrow("apiVersion"))).isEqualTo(7)
         }
+
         provider.query(uri, null, null, null, null)!!.use { cursor ->
             assertThat(cursor.count).isEqualTo(0)
         }
@@ -180,5 +181,32 @@ class DatabaseProviderClinicalTest {
         val usersUri = Uri.parse("content://${DatabaseProvider.AUTHORITY}/users")
         assertThat(provider.query(usersUri, null, null, null, null)).isNull()
         assertThat(provider.query(uri, null, null, null, null)).isNull()
+    }
+
+    @Test
+    fun clinicalMergePersistsFieldSourceWithoutClaimingAnUnchangedManualValue() = runBlocking {
+        val time = 11_000L
+        provider.insert(uri, values(time, """[{"identity":"builtin.diastolic_pressure","value":80}]""", 70f))
+        val incoming = """[
+            {"identity":"builtin.systolic_pressure","value":120},
+            {"identity":"builtin.diastolic_pressure","value":80}
+        ]"""
+        provider.update(uri, values(time, incoming).apply {
+            put("source", "Health Connect Blood Pressure")
+        }, null, null)
+
+        val saved = repo.getMeasurementsWithValuesForUser(userId).first().single()
+        val byKey = saved.values.associate { it.type.key to it.value }
+        assertThat(byKey.getValue(MeasurementType.WEIGHT).source).isNull()
+        assertThat(byKey.getValue(MeasurementType.DIASTOLIC_PRESSURE).source).isNull()
+        val source = byKey.getValue(MeasurementType.SYSTOLIC_PRESSURE).source
+        assertThat(source).endsWith("/Health Connect Blood Pressure")
+        provider.query(uri, null, null, null, null)!!.use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            val json = org.json.JSONArray(cursor.getString(cursor.getColumnIndexOrThrow("values_json")))
+            val pressure = (0 until json.length()).map { json.getJSONObject(it) }
+                .single { it.getString("identity") == MeasurementType.SYSTOLIC_PRESSURE.identity }
+            assertThat(pressure.getString("source")).isEqualTo(source)
+        }
     }
 }

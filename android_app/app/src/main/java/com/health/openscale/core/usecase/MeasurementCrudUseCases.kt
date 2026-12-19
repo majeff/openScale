@@ -24,6 +24,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.database.DatabaseRepository
 import com.health.openscale.core.facade.SettingsFacade
@@ -111,10 +112,14 @@ class MeasurementCrudUseCases @Inject constructor(
             // Derived values (BMI, BMR, TDEE, …) are owned by the recalculation below — they must not
             // be touched by the raw-value reconciliation, otherwise they are deleted and recreated on
             // every edit (id churn). Only reconcile non-derived (raw) values.
-            val derivedTypeIds = databaseRepository.getAllMeasurementTypes().first()
+            val allTypes = databaseRepository.getAllMeasurementTypes().first()
+            val derivedTypeIds = allTypes
                 .filter { it.isDerived }
                 .map { it.id }
                 .toSet()
+            val pressureTypeIds = allTypes.filter {
+                it.key == MeasurementType.SYSTOLIC_PRESSURE || it.key == MeasurementType.DIASTOLIC_PRESSURE
+            }.mapTo(HashSet()) { it.id }
 
             val existing = databaseRepository.getValuesForMeasurement(measurement.id).first()
             val existingRawIds = existing
@@ -130,6 +135,12 @@ class MeasurementCrudUseCases @Inject constructor(
             }
             val keptIds = targets.mapNotNull { (_, target) -> target?.id }.toSet()
             val previousImages = imageFileNames(existing)
+            fun sameValue(a: MeasurementValue, b: MeasurementValue): Boolean =
+                a.typeId == b.typeId && a.floatValue == b.floatValue && a.intValue == b.intValue &&
+                    a.textValue == b.textValue && a.dateValue == b.dateValue
+            val pressureEdited = targets.any { (value, target) ->
+                value.typeId in pressureTypeIds && (target == null || !sameValue(value, target))
+            } || existing.any { it.typeId in pressureTypeIds && it.id !in keptIds }
 
             // Delete raw values that are no longer present.
             (existingRawIds - keptIds).forEach { id -> databaseRepository.deleteMeasurementValueById(id) }
@@ -137,9 +148,13 @@ class MeasurementCrudUseCases @Inject constructor(
             // Update or insert values.
             targets.forEach { (v, target) ->
                 if (target != null) {
-                    databaseRepository.updateMeasurementValue(v.copy(id = target.id, measurementId = measurement.id))
+                    databaseRepository.updateMeasurementValue(v.copy(
+                        id = target.id, measurementId = measurement.id,
+                        source = if (sameValue(v, target) && !(pressureEdited && v.typeId in pressureTypeIds))
+                            target.source else null
+                    ))
                 } else {
-                    databaseRepository.insertMeasurementValue(v.copy(measurementId = measurement.id))
+                    databaseRepository.insertMeasurementValue(v.copy(measurementId = measurement.id, source = null))
                 }
             }
 

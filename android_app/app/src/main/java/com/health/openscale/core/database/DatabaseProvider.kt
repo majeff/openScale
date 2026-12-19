@@ -261,6 +261,8 @@ class DatabaseProvider : ContentProvider() {
                     timestamp = datetime,
                     source = MeasurementSource.Provider(callingPackage ?: "unknown", values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() })
                 )
+                val valueSource = values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() }
+                    ?.let { MeasurementSource.Provider(callingPackage ?: "unknown", it).encode() }
 
                 val measurementValuesToInsert = mutableListOf<MeasurementValue>()
                 runBlocking {
@@ -307,7 +309,7 @@ class DatabaseProvider : ContentProvider() {
                         val existingTypeIds = measurementValuesToInsert.mapTo(HashSet()) { it.typeId }
                         GenericValueJson.parse(valuesJson, allMeasurementTypes).forEach { (type, parsedValue) ->
                             if (type.id !in existingTypeIds) {
-                                measurementValuesToInsert.add(parsedValue)
+                                measurementValuesToInsert.add(parsedValue.copy(source = valueSource))
                                 existingTypeIds.add(type.id)
                             }
                         }
@@ -387,6 +389,8 @@ class DatabaseProvider : ContentProvider() {
                 val fatFromProviderPercent = values.getAsFloat(MeasurementColumns.BODY_FAT)
                 val waterFromProviderPercent = values.getAsFloat(MeasurementColumns.WATER)
                 val muscleFromProviderPercent = values.getAsFloat(MeasurementColumns.MUSCLE)
+                val valueSource = values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() }
+                    ?.let { MeasurementSource.Provider(callingPackage ?: "unknown", it).encode() }
 
                 rowsAffected = runBlocking {
                     try {
@@ -506,14 +510,14 @@ class DatabaseProvider : ContentProvider() {
                                         id = existingValue.value.id,
                                         measurementId = existingValue.value.measurementId,
                                     )
-                                    if (updated != existingValue.value) {
-                                        databaseRepository.updateMeasurementValue(updated)
+                                    if (updated != existingValue.value.copy(source = null)) {
+                                        databaseRepository.updateMeasurementValue(updated.copy(source = valueSource))
                                         anyChangeMade = true
                                         LogManager.d(TAG, "Updated typeId=${type.id} for measurement ${measurementToUpdate.id} (values_json)")
                                     }
                                 } else {
                                     databaseRepository.insertMeasurementValue(
-                                        parsedValue.copy(measurementId = measurementToUpdate.id)
+                                        parsedValue.copy(measurementId = measurementToUpdate.id, source = valueSource)
                                     )
                                     anyChangeMade = true
                                     LogManager.d(TAG, "Inserted typeId=${type.id} for measurement ${measurementToUpdate.id} (values_json)")
@@ -612,7 +616,7 @@ class DatabaseProvider : ContentProvider() {
          * v5 — an insert may omit weight when it includes valid generic measurement values.
          * v6 — 查詢失敗回傳 null；同步值缺少類型或識別碼衝突時不產生不完整資料。
          */
-        private const val API_VERSION = 6
+        private const val API_VERSION = 7
         val AUTHORITY = BuildConfig.APPLICATION_ID + ".provider"
 
         private const val MATCH_TYPE_META = 1

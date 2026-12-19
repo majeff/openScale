@@ -185,6 +185,9 @@ class MigrationTest {
 
         assertThat(measurements.map { it.measurement.source }).containsExactly(MeasurementSource.Unknown)
         assertThat(measurements.single().values.map { it.value.inherited }).doesNotContain(true)
+        assertThat(measurements.single().values.map { it.value.source }).containsExactlyElementsIn(
+            List(measurements.single().values.size) { null }
+        )
 
         val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
         val source = types.single { it.identity == MeasurementType.SOURCE.identity }

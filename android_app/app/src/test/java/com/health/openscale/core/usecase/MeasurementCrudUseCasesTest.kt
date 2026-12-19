@@ -109,6 +109,33 @@ class MeasurementCrudUseCasesTest {
         assertThat(values.any { it.typeId == weightId && it.floatValue == 70f }).isTrue()
     }
 
+    @Test
+    fun editingAnotherValuePreservesSourceAndEditingImportedValueClearsIt() = runBlocking {
+        val pressureId = typeId(MeasurementType.SYSTOLIC_PRESSURE)
+        val diastolicId = typeId(MeasurementType.DIASTOLIC_PRESSURE)
+        val measurement = Measurement(userId = userId, timestamp = 2_000L)
+        val id = repo.insertMeasurement(measurement).toInt()
+        val source = "provider:com.health.openscale.sync/Health Connect Blood Pressure"
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = pressureId, floatValue = 120f, source = source))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = diastolicId, floatValue = 80f, source = source))
+        val current = repo.getValuesForMeasurement(id).first()
+
+        crud.saveMeasurement(measurement.copy(id = id), current.map {
+            if (it.typeId == weightId) it.copy(floatValue = 72f) else it.copy(source = null)
+        }).getOrThrow()
+        val afterWeightEdit = repo.getValuesForMeasurement(id).first()
+        assertThat(afterWeightEdit.single { it.typeId == pressureId }.source).isEqualTo(source)
+        assertThat(afterWeightEdit.single { it.typeId == diastolicId }.source).isEqualTo(source)
+
+        crud.saveMeasurement(measurement.copy(id = id), afterWeightEdit.map {
+            if (it.typeId == pressureId) it.copy(floatValue = 125f) else it
+        }).getOrThrow()
+        val afterPressureEdit = repo.getValuesForMeasurement(id).first()
+        assertThat(afterPressureEdit.single { it.typeId == pressureId }.source).isNull()
+        assertThat(afterPressureEdit.single { it.typeId == diastolicId }.source).isNull()
+    }
+
     private suspend fun typeId(key: MeasurementType.Key<*>) =
         repo.getAllMeasurementTypes().first().first { it.key == key }.id
 

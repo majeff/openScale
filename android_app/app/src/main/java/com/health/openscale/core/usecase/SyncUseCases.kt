@@ -309,6 +309,7 @@ object GenericValueJson {
             obj.put("unit", ucumCode(type.unit))
             obj.put("inputType", type.inputType.name)
             obj.put("isDerived", type.isDerived)
+            v.source?.let { obj.put("source", it) }
             when (type.inputType) {
                 InputFieldType.FLOAT, InputFieldType.INT -> {
                     val raw = v.floatValue ?: v.intValue?.toFloat()
