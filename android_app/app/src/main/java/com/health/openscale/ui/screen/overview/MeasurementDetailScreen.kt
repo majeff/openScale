@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +60,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -117,6 +119,37 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
+internal enum class MeasurementEntryCategory {
+    ALL, BODY, BLOOD_PRESSURE, GLUCOSE_URIC_ACID;
+
+    fun includes(type: MeasurementType): Boolean {
+        val common = setOf(
+            MeasurementType.DATE, MeasurementType.TIME, MeasurementType.USER,
+            MeasurementType.SOURCE, MeasurementType.COMMENT,
+        )
+        val pressure = setOf(MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE)
+        val metabolic = setOf(MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID)
+        return when (this) {
+            ALL -> true
+            BODY -> type.key !in pressure && type.key !in metabolic
+            BLOOD_PRESSURE -> type.key in common || type.key in pressure || type.key == MeasurementType.HEART_RATE
+            GLUCOSE_URIC_ACID -> type.key in common || type.key in metabolic
+        }
+    }
+
+    fun isComplete(types: List<MeasurementType>, values: Map<Int, String>): Boolean {
+        if (this == ALL || this == BODY) return true
+        val relevant = types.filter { includes(it) && it.inputType in setOf(InputFieldType.FLOAT, InputFieldType.INT) }
+        val supplied = relevant.filter { !values[it.id].isNullOrBlank() }
+        if (supplied.any { type -> values[type.id]?.toFloatOrNull()?.let { it.isFinite() && it > 0f } != true }) return false
+        val keys = supplied.map { it.key }.toSet()
+        return when (this) {
+            BLOOD_PRESSURE -> MeasurementType.SYSTOLIC_PRESSURE in keys && MeasurementType.DIASTOLIC_PRESSURE in keys
+            GLUCOSE_URIC_ACID -> MeasurementType.BLOOD_GLUCOSE in keys || MeasurementType.URIC_ACID in keys
+        }
+    }
+}
+
 /**
  * A screen for creating a new measurement or editing an existing one.
  * It displays a list of available measurement types and allows users to input values for them.
@@ -145,6 +178,9 @@ fun MeasurementDetailScreen(
 
     val context = LocalContext.current
     val resources = LocalResources.current
+    var entryCategory by rememberSaveable(measurementId) {
+        mutableStateOf(if (measurementId > 0) MeasurementEntryCategory.ALL else null)
+    }
 
     // Holds the string representation of measurement values, keyed by MeasurementType ID.
     val valuesState = remember { mutableStateMapOf<Int, String>() }
@@ -267,7 +303,7 @@ fun MeasurementDetailScreen(
     }
 
     // Load data for an existing measurement or preload values for a new measurement.
-    LaunchedEffect(loadedData, measurementId, userId, allMeasurementTypes, lastMeasurementToPreloadFrom) {
+    LaunchedEffect(loadedData, measurementId, userId, allMeasurementTypes, lastMeasurementToPreloadFrom, entryCategory) {
         if (measurementId != -1 && measurementId != 0) { // Editing an existing measurement
             loadedData?.let { data ->
                 currentMeasurementDbId = data.measurement.id
@@ -299,7 +335,7 @@ fun MeasurementDetailScreen(
             // applyValueInheritance), so a manual entry starts out exactly where a Bluetooth
             // sync would — the form only formats what it gets back.
             inheritedTexts.clear()
-            if (allMeasurementTypes.isNotEmpty()) {
+            if (entryCategory == MeasurementEntryCategory.BODY && allMeasurementTypes.isNotEmpty()) {
                 sharedViewModel.prefillValuesForNewMeasurement(userId, measurementTimestampState)
                     .forEach { inherited ->
                         val correspondingType = allMeasurementTypes.find { it.id == inherited.typeId }
@@ -333,7 +369,10 @@ fun MeasurementDetailScreen(
     }
 
     // Configure the top bar save action.
-    LaunchedEffect(currentUserIdState, measurementTimestampState, measurementId) {
+    LaunchedEffect(
+        currentUserIdState, measurementTimestampState, measurementId, entryCategory,
+        allMeasurementTypes, loadedData, lastMeasurementToPreloadFrom
+    ) {
         val actions = mutableListOf<TopBarAction>()
 
         if (measurementId > 0) {
@@ -351,6 +390,11 @@ fun MeasurementDetailScreen(
                 icon = Icons.Default.Save,
                 contentDescription = resources.getString(R.string.action_save_measurement),
                 onClick = {
+                    val category = entryCategory ?: return@TopBarAction
+                    if (!category.isComplete(allMeasurementTypes, valuesState)) {
+                        Toast.makeText(context, R.string.measurement_category_invalid_values, Toast.LENGTH_LONG).show()
+                        return@TopBarAction
+                    }
                     val effectiveUserIdForSave = pendingUserId ?: currentUserIdState
 
                     if (effectiveUserIdForSave == -1) {
@@ -379,6 +423,7 @@ fun MeasurementDetailScreen(
                     var allConversionsOk = true
 
                     allMeasurementTypes
+                        .filter { category.includes(it) }
                         .filterNot { it.inputType == InputFieldType.DATE || it.inputType == InputFieldType.TIME }
                         .filterNot { it.isDerived }
                         .forEach { type ->
@@ -509,7 +554,9 @@ fun MeasurementDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement   = Arrangement.spacedBy(if (useTiles) 12.dp else 0.dp),
             ) {
-                val activeMeasurementTypes = allMeasurementTypes.filter { it.isEnabled }
+                val activeMeasurementTypes = allMeasurementTypes.filter {
+                    it.isEnabled && entryCategory?.includes(it) == true
+                }
 
                 items(activeMeasurementTypes, key = { it.id }) { type ->
                     val displayValue: String
@@ -700,6 +747,27 @@ fun MeasurementDetailScreen(
             title = type.getDisplayName(context),
             type = type,
             onDismiss = { viewerImage = null },
+        )
+    }
+
+    if (entryCategory == null) {
+        AlertDialog(
+            onDismissRequest = { navController.popBackStack() },
+            title = { Text(stringResource(R.string.measurement_category_title)) },
+            text = {
+                Column {
+                    TextButton(onClick = { entryCategory = MeasurementEntryCategory.BODY }) {
+                        Text(stringResource(R.string.measurement_category_body))
+                    }
+                    TextButton(onClick = { entryCategory = MeasurementEntryCategory.BLOOD_PRESSURE }) {
+                        Text(stringResource(R.string.measurement_category_blood_pressure))
+                    }
+                    TextButton(onClick = { entryCategory = MeasurementEntryCategory.GLUCOSE_URIC_ACID }) {
+                        Text(stringResource(R.string.measurement_category_glucose_uric_acid))
+                    }
+                }
+            },
+            confirmButton = {},
         )
     }
 

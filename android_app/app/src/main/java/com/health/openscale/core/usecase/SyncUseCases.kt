@@ -257,6 +257,34 @@ class SyncUseCases @Inject constructor(
  */
 object GenericValueJson {
 
+    /**
+     * Clinical inbound values use canonical UCUM units. An omitted unit remains valid for older
+     * API v3/v4 senders, but an explicitly different unit must not be interpreted as canonical.
+     */
+    fun validateClinicalValues(json: String) {
+        val entries = try {
+            JSONArray(json)
+        } catch (e: org.json.JSONException) {
+            throw IllegalArgumentException("Invalid generic measurement JSON", e)
+        }
+        for (i in 0 until entries.length()) {
+            val entry = entries.optJSONObject(i)
+                ?: throw IllegalArgumentException("Generic measurement entry $i must be an object")
+            val expected = when (entry.optString("identity")) {
+                MeasurementType.SYSTOLIC_PRESSURE.identity, MeasurementType.DIASTOLIC_PRESSURE.identity -> "mm[Hg]"
+                MeasurementType.BLOOD_GLUCOSE.identity, MeasurementType.URIC_ACID.identity -> "mg/dL"
+                else -> continue
+            }
+            require(!entry.has("unit") || entry.optString("unit") == expected) {
+                "Clinical measurement ${entry.optString("identity")} requires canonical unit $expected"
+            }
+            val value = entry.optDouble("value", Double.NaN)
+            require(value.isFinite() && value.toFloat().let { it.isFinite() && it > 0f }) {
+                "Clinical measurement ${entry.optString("identity")} requires a finite positive value"
+            }
+        }
+    }
+
     fun build(values: List<MeasurementValue>, typesById: Map<Int, MeasurementType>): String {
         val arr = JSONArray()
         for (v in values) {
@@ -338,6 +366,8 @@ object GenericValueJson {
     fun canonicalUnit(u: UnitType): UnitType = when (u) {
         UnitType.LB, UnitType.ST -> UnitType.KG
         UnitType.INCH -> UnitType.CM
+        UnitType.GLUCOSE_MMOL_L -> UnitType.GLUCOSE_MG_DL
+        UnitType.URIC_ACID_UMOL_L -> UnitType.URIC_ACID_MG_DL
         else -> u
     }
 
@@ -349,6 +379,9 @@ object GenericValueJson {
         UnitType.KCAL -> "kcal"
         UnitType.BPM -> "/min"
         UnitType.OHM -> "Ohm"
+        UnitType.MMHG -> "mm[Hg]"
+        UnitType.GLUCOSE_MG_DL, UnitType.GLUCOSE_MMOL_L,
+        UnitType.URIC_ACID_MG_DL, UnitType.URIC_ACID_UMOL_L -> "mg/dL"
         UnitType.NONE -> ""
     }
 }

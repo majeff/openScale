@@ -191,7 +191,9 @@ class MigrationTest {
         assertThat(source.inputType).isEqualTo(InputFieldType.SOURCE)
         assertThat(source.isEnabled).isTrue()
         assertThat(source.isPinned).isFalse()
-        assertThat(source.displayOrder).isEqualTo(types.maxOf { it.displayOrder })
+        assertThat(source.displayOrder).isLessThan(
+            types.single { it.identity == MeasurementType.SYSTOLIC_PRESSURE.identity }.displayOrder
+        )
     }
 
     /** MIGRATION_19_20 adds the user's own normal ranges; no type has any yet. */
@@ -208,5 +210,21 @@ class MigrationTest {
 
         assertThat(types).isNotEmpty()
         assertThat(types.map { it.evaluationOverride }.toSet()).containsExactly(null)
+    }
+
+    @Test
+    fun migration21To22_addsClinicalTypesOnceWithoutRemovingExistingTypes(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
+
+        listOf(
+            MeasurementType.WEIGHT, MeasurementType.SYSTOLIC_PRESSURE,
+            MeasurementType.DIASTOLIC_PRESSURE, MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID
+        ).forEach { key -> assertThat(types.count { it.identity == key.identity }).isEqualTo(1) }
     }
 }

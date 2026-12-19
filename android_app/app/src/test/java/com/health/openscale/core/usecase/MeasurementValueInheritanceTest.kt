@@ -136,6 +136,35 @@ class MeasurementValueInheritanceTest {
     }
 
     @Test
+    fun doesNotCarryClinicalReadingsToAnotherMeasurement() = runBlocking {
+        val clinicalIds = repo.getAllMeasurementTypes().first()
+            .filter { it.key in setOf(MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
+                MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID) }
+            .map { it.id }
+        assertThat(clinicalIds).hasSize(4)
+        insertHistory(1_000L, *clinicalIds.map { float(it, 100f) }.toTypedArray())
+
+        val result = transformation.applyValueInheritance(incoming(2_000L), emptyList())
+
+        assertThat(result.map { it.typeId }).containsNoneIn(clinicalIds)
+    }
+
+    @Test
+    fun bodyPrefillSkipsStandaloneClinicalMeasurements() = runBlocking {
+        val systolic = repo.getAllMeasurementTypes().first()
+            .first { it.key == MeasurementType.SYSTOLIC_PRESSURE }.id
+        insertHistory(1_000L, float(weightId, 70f), float(waistId, 90f))
+        insertHistory(1_500L, float(systolic, 120f),
+            MeasurementValue(measurementId = 0, typeId = heartRateId, intValue = 75))
+
+        val result = transformation.applyValueInheritance(incoming(2_000L), emptyList())
+
+        assertThat(result.floatOf(weightId)).isEqualTo(70f)
+        assertThat(result.floatOf(waistId)).isEqualTo(90f)
+        assertThat(result.none { it.typeId == systolic || it.typeId == heartRateId }).isTrue()
+    }
+
+    @Test
     fun inherits_marksOnlyTheCarriedValues(): Unit = runBlocking {
         insertHistory(1_000L, float(weightId, 70f), float(waistId, 90f))
 

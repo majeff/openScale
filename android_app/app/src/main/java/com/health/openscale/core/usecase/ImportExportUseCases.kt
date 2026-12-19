@@ -22,6 +22,7 @@ import android.content.Context
 import android.net.Uri
 import com.github.doyaaaaaken.kotlincsv.dsl.csvReader
 import com.github.doyaaaaaken.kotlincsv.dsl.csvWriter
+import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementSource
@@ -163,9 +164,8 @@ class ImportExportUseCases @Inject constructor(
             (includePhotos || it.inputType != InputFieldType.IMAGE)
         }
 
-        // One header per type, guaranteed unique. Identities make that automatic; only
-        // rows without one (inserted straight through the DAO) fall back to their display
-        // name and get numbered instead of silently collapsing into one column.
+        // A legacy user column may have the same key as a newly introduced clinical type.
+        // Both must use their full identity so they remain distinguishable on import.
         val columnKeyByTypeId = uniqueColumnKeysByTypeId(exportableValueTypes)
         val valueColumnKeys = columnKeyByTypeId.values.toList()
 
@@ -285,10 +285,16 @@ class ImportExportUseCases @Inject constructor(
         else name?.takeIf { it.isNotBlank() } ?: "CUSTOM"
 
     private fun uniqueColumnKeysByTypeId(types: List<MeasurementType>): Map<Int, String> {
+        val collidingClinicalKeys = types.groupBy { it.csvColumnKey().uppercase() }
+            .filterValues { group -> group.size > 1 && group.any { it.key in clinicalKeys } }
+            .keys
         val used = mutableSetOf(MeasurementType.identityColumnKey(MeasurementType.SOURCE.identity))
         val result = LinkedHashMap<Int, String>()
         types.forEach { type ->
-            val base = type.csvColumnKey()
+            val base = if (type.csvColumnKey().uppercase() in collidingClinicalKeys) {
+                require(type.identity.isNotBlank()) { "A colliding measurement type has no identity" }
+                "$identityColumnPrefix${type.identity}"
+            } else type.csvColumnKey()
             var candidate = base
             var suffix = 1
             while (!used.add(candidate.uppercase())) {
@@ -334,6 +340,10 @@ class ImportExportUseCases @Inject constructor(
 
         try { withContext(Dispatchers.IO) {
             val isZip = BackupRestoreUseCases.isZip(contentResolver, uri)
+            val eligibleTypes = allAppTypes.filter { type ->
+                type.key != MeasurementType.DATE && type.key != MeasurementType.TIME &&
+                    (isZip || type.inputType != InputFieldType.IMAGE)
+            }
             val input = if (isZip) {
                 FileInputStream(extractImportZip(contentResolver, uri, workDir, photoDir))
             } else {
@@ -367,19 +377,20 @@ class ImportExportUseCases @Inject constructor(
                         row.forEachIndexed { colIdx, colName ->
                             if (colIdx == dateIdx || colIdx == timeIdx || colIdx == dateTimeIdx || colIdx == sourceIdx) return@forEachIndexed
 
-                            // 1) the identity-derived column key — the same derivation the
-                            //    exporter uses. List order (displayOrder, predefined first)
-                            //    keeps the historical precedence: a user type named
-                            //    "COMMENT" cannot hijack the predefined column.
-                            var matched = allAppTypes.find { t ->
-                                t.key != MeasurementType.DATE &&
-                                    t.key != MeasurementType.TIME &&
-                                    (isZip || t.inputType != InputFieldType.IMAGE) &&
-                                    t.csvColumnKey().equals(colName, ignoreCase = true)
+                            val matches = if (colName.startsWith(identityColumnPrefix, ignoreCase = true)) {
+                                val identity = colName.substring(identityColumnPrefix.length)
+                                eligibleTypes.filter { it.identity == identity }
+                            } else {
+                                eligibleTypes.filter { it.csvColumnKey().equals(colName, ignoreCase = true) }
                             }
+                            if (matches.size > 1 && matches.any { it.key in clinicalKeys }) {
+                                val alternatives = matches.joinToString(" / ") { "$identityColumnPrefix${it.identity}" }
+                                throw IOException(appContext.getString(R.string.csv_import_ambiguous_clinical_column, colName, alternatives))
+                            }
+                            var matched = matches.firstOrNull()
                             // 2) fallback for files written before identity headers: user
                             //    types used to export under their display name.
-                            if (matched == null) {
+                            if (matched == null && !colName.startsWith(identityColumnPrefix, ignoreCase = true)) {
                                 matched = allAppTypes.find { t ->
                                     t.isUserOwned() &&
                                         (isZip || t.inputType != InputFieldType.IMAGE) &&
@@ -621,6 +632,11 @@ class ImportExportUseCases @Inject constructor(
     companion object {
         const val CSV_ENTRY = "measurements.csv"
         const val PHOTO_DIR = "photos"
+        private const val identityColumnPrefix = "identity:"
+        private val clinicalKeys = setOf(
+            MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
+            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID,
+        )
         private val PHOTO_FILE_NAME = Regex("^[A-Za-z0-9._-]+\\.jpe?g$", RegexOption.IGNORE_CASE)
     }
 }

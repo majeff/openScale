@@ -34,6 +34,7 @@ import com.health.openscale.core.data.UserGoals
 import com.health.openscale.core.usecase.GoalProgress
 import com.health.openscale.core.database.AppDatabase
 import com.health.openscale.core.database.DatabaseRepository
+import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.usecase.MeasurementCrudUseCases
 import com.health.openscale.core.usecase.MeasurementTypeCrudUseCases
 import com.health.openscale.core.usecase.SyncUseCases
@@ -45,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
@@ -153,6 +155,42 @@ class SharedViewModelTest {
             val data = (state as SharedViewModel.UiState.Success).data
             assertThat(data).isNotEmpty()
         }
+    }
+
+    @Test
+    fun categoryFlowsAndDrillDownKeepTheirOwnMeasurements() = runBlocking {
+        repo.insertAllMeasurementTypes(MeasurementType.seedRows())
+        val types = repo.getAllMeasurementTypes().first()
+        val uid = repo.insertUser(user("Alice")).toInt()
+        val base = 1_744_000_000_000L
+        suspend fun insert(timestamp: Long, key: MeasurementType.Key<*>, value: Float) {
+            val id = repo.insertMeasurement(Measurement(userId = uid, timestamp = timestamp)).toInt()
+            val typeId = types.first { it.key == key }.id
+            repo.insertMeasurementValue(
+                MeasurementValue(measurementId = id, typeId = typeId, floatValue = value)
+            )
+        }
+        insert(base, MeasurementType.WEIGHT, 70f)
+        insert(base + 1, MeasurementType.SYSTOLIC_PRESSURE, 120f)
+        insert(base + 2, MeasurementType.SYSTOLIC_PRESSURE, 125f)
+        vm.selectUser(uid)
+
+        suspend fun timestamps(flow: StateFlow<SharedViewModel.UiState<List<AggregatedMeasurement>>>): List<Long> {
+            val state = withTimeout(5_000) {
+                flow.first { it is SharedViewModel.UiState.Success && it.data.isNotEmpty() }
+            } as SharedViewModel.UiState.Success
+            return state.data.map { it.enriched.measurementWithValues.measurement.timestamp }
+        }
+
+        assertThat(timestamps(vm.screenFlow("overview", measurementCategory = "BODY")))
+            .containsExactly(base)
+        assertThat(timestamps(vm.screenFlow("overview", measurementCategory = "BLOOD_PRESSURE")))
+            .containsExactly(base + 1, base + 2)
+        assertThat(timestamps(vm.drillDownFlow(base, base + 1, measurementCategory = "BLOOD_PRESSURE")))
+            .containsExactly(base + 1)
+        assertThat(timestamps(vm.drillDownFlow(base, base + 1, measurementCategory = "BODY")))
+            .containsExactly(base)
+        Unit
     }
 
     /**

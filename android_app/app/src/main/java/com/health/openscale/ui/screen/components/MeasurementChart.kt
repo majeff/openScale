@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +64,7 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.SmoothingAlgorithm
 import com.health.openscale.core.facade.SettingsPreferenceKeys
+import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.ui.shared.SharedViewModel
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
@@ -82,12 +84,13 @@ import kotlin.collections.toTypedArray
 /**
  * Represents a single, plottable data point for the chart,
  * holding both the application's domain value (LocalDate) and
- * Vico's required numeric value (Float).
+ * Vico 圖表使用的資料點。
  */
 internal data class ChartPoint(
     val date: LocalDate,
-    val x: Float,
+    val x: Double,
     val y: Float,
+    val timestamp: Long,
 )
 
 /**
@@ -98,6 +101,16 @@ internal data class ChartSeries(
     val type: MeasurementType,
     val points: List<ChartPoint>,
 )
+
+internal fun AggregatedMeasurement.forChart(): EnrichedMeasurement {
+    val mwv = enriched.measurementWithValues
+    // 彙總資料使用合成 ID；原始紀錄必須保留時間，才能區分同一天的多次量測。
+    return if (mwv.measurement.id != -1) enriched else enriched.copy(
+        measurementWithValues = mwv.copy(
+            measurement = mwv.measurement.copy(timestamp = periodStartMillis),
+        ),
+    )
+}
 
 /**
  * A Composable that displays a line chart for visualizing measurement data over time.
@@ -128,6 +141,10 @@ fun MeasurementChart(
     showYAxis: Boolean = true,
     targetMeasurementTypeId: Int? = null,
     showTypeFilterRow: Boolean = true,
+    typeSelectionContextName: String = screenContextName,
+    typeFilter: (MeasurementType) -> Boolean = { true },
+    defaultTypeKeys: Set<MeasurementType.Key<*>>? = null,
+    measurementCategory: String? = null,
     onPointSelected: (timestamp: Long) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -148,7 +165,7 @@ fun MeasurementChart(
 
     // Resolved via the predefined Key constants, never via MeasurementType.id: the row id of a
     // MeasurementType is auto-generated on insert and does not match the enum id.
-    val defaultSelectedTypesValue = rememberDefaultSelectedTypes(targetMeasurementTypeId, allAvailableMeasurementTypes)
+    val defaultSelectedTypesValue = rememberDefaultSelectedTypes(targetMeasurementTypeId, allAvailableMeasurementTypes, defaultTypeKeys)
 
     // ── Splitter (period chart / main chart) ──────────────────────────────────
     val splitterWeight by remember(SettingsPreferenceKeys.GRAPH_SCREEN_CONTEXT, sharedViewModel) {
@@ -181,7 +198,7 @@ fun MeasurementChart(
 
     // ── Selected type ids ─────────────────────────────────────────────────────
     val currentSelectedTypeIdsStrings by rememberContextualSelectedTypeIds(
-        screenContextName      = screenContextName,
+        screenContextName      = typeSelectionContextName,
         observeStringSet       = { key, default -> sharedViewModel.observeSetting(key, default) },
         defaultSelectedTypeIds = defaultSelectedTypesValue,
     )
@@ -194,12 +211,14 @@ fun MeasurementChart(
     // The chart works with List<EnrichedMeasurement> internally (Vico series building).
     // AggregatedMeasurement.enriched gives us exactly that without any extra pipeline call.
     // screenFlow is already cached in the ViewModel so this collect is free.
-    val screenState by sharedViewModel
-        .screenFlow(
+    val chartFlow = sharedViewModel.screenFlow(
             screenContextName = screenContextName,
             useSmoothing      = true,   // chart always wants smoothed data
+            measurementCategory = measurementCategory,
         )
-        .collectAsStateWithLifecycle(initialValue = SharedViewModel.UiState.Loading)
+    val screenState by key(chartFlow) {
+        chartFlow.collectAsStateWithLifecycle()
+    }
 
     val isChartDataLoading = screenState is SharedViewModel.UiState.Loading
 
@@ -208,14 +227,7 @@ fun MeasurementChart(
         when (val s = screenState) {
             // An aggregate stands for its whole period; plotting it at the period start puts it
             // on the date tick of that week, month or year.
-            is SharedViewModel.UiState.Success -> s.data.map { agg ->
-                val mwv = agg.enriched.measurementWithValues
-                agg.enriched.copy(
-                    measurementWithValues = mwv.copy(
-                        measurement = mwv.measurement.copy(timestamp = agg.periodStartMillis),
-                    ),
-                )
-            }
+            is SharedViewModel.UiState.Success -> s.data.map { it.forChart() }
             else -> emptyList()
         }
     }
@@ -242,13 +254,14 @@ fun MeasurementChart(
         allAvailableMeasurementTypes,
         currentSelectedTypeIntIds,
         targetMeasurementTypeId,
+        typeFilter,
     ) {
         allAvailableMeasurementTypes.filter { type ->
             val isSelected  = type.id in currentSelectedTypeIntIds
             val isTarget    = targetMeasurementTypeId != null && type.id == targetMeasurementTypeId
             val isPlottable = type.isEnabled &&
                     (type.inputType == InputFieldType.FLOAT || type.inputType == InputFieldType.INT)
-            (if (targetMeasurementTypeId != null) isTarget else isSelected) && isPlottable
+            (if (targetMeasurementTypeId != null) isTarget else isSelected) && isPlottable && typeFilter(type)
         }
     }
 
@@ -332,6 +345,9 @@ fun MeasurementChart(
                 screenContextName       = screenContextName,
                 showFilterControls      = showFilterControls,
                 targetMeasurementTypeId = targetMeasurementTypeId,
+                typeSelectionContextName = typeSelectionContextName,
+                typeFilter = typeFilter,
+                defaultTypeKeys = defaultTypeKeys,
             )
         }
 
@@ -574,9 +590,9 @@ internal fun List<EnrichedMeasurement>.toRawChartSeries(
     val pointsByTypeId = mutableMapOf<Int, MutableList<ChartPoint>>()
 
     forEach { em ->
-        val date = Instant.ofEpochMilli(em.measurementWithValues.measurement.timestamp)
-            .atZone(zone).toLocalDate()
-        val x = date.toEpochDay().toFloat()
+        val timestamp = em.measurementWithValues.measurement.timestamp
+        val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        val x = chartTimeCoordinate(timestamp, zone)
 
         em.measurementWithValues.values.forEach { vt ->
             val type   = typeById[vt.type.id] ?: return@forEach
@@ -586,7 +602,7 @@ internal fun List<EnrichedMeasurement>.toRawChartSeries(
                 else                 -> null
             } ?: return@forEach
             pointsByTypeId.getOrPut(type.id) { mutableListOf() }
-                .add(ChartPoint(date = date, x = x, y = yValue))
+                .add(ChartPoint(date = date, x = x, y = yValue, timestamp = timestamp))
         }
     }
 
@@ -612,9 +628,9 @@ internal fun List<EnrichedMeasurement>.toSmoothedChartSeries(
     val pointsByTypeId = mutableMapOf<Int, MutableList<ChartPoint>>()
 
     forEach { em ->
-        val date = Instant.ofEpochMilli(em.measurementWithValues.measurement.timestamp)
-            .atZone(zone).toLocalDate()
-        val x = date.toEpochDay().toFloat()
+        val timestamp = em.measurementWithValues.measurement.timestamp
+        val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        val x = chartTimeCoordinate(timestamp, zone)
 
         em.valuesWithTrend.forEach { vwt ->
             val vt     = vwt.currentValue
@@ -625,7 +641,7 @@ internal fun List<EnrichedMeasurement>.toSmoothedChartSeries(
                 else                 -> null
             } ?: return@forEach
             pointsByTypeId.getOrPut(type.id) { mutableListOf() }
-                .add(ChartPoint(date = date, x = x, y = yValue))
+                .add(ChartPoint(date = date, x = x, y = yValue, timestamp = timestamp))
         }
     }
 
@@ -648,8 +664,9 @@ internal fun List<EnrichedMeasurement>.toSmoothedChartSeries(
                             .atZone(zone).toLocalDate()
                         ChartPoint(
                             date = date,
-                            x    = date.toEpochDay().toFloat(),
+                            x    = chartTimeCoordinate(mwv.measurement.timestamp, zone),
                             y    = mwv.values.first().value.floatValue!!,
+                            timestamp = mwv.measurement.timestamp,
                         )
                     }
                     .sortedBy { it.x }
@@ -659,6 +676,13 @@ internal fun List<EnrichedMeasurement>.toSmoothedChartSeries(
     } else emptyList()
 
     return realSeries + projectedSeries
+}
+
+internal fun chartTimeCoordinate(timestamp: Long, zone: ZoneId): Double {
+    val date = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+    val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return date.toEpochDay().toDouble() + (timestamp - start).toDouble() / (end - start)
 }
 
 /**
@@ -722,11 +746,12 @@ fun ChartSplitterHandle(
 private fun rememberDefaultSelectedTypes(
     targetMeasurementTypeId: Int?,
     allAvailableMeasurementTypes: List<MeasurementType>,
-): Set<String> = remember(targetMeasurementTypeId, allAvailableMeasurementTypes) {
+    defaultTypeKeys: Set<MeasurementType.Key<*>>? = null,
+): Set<String> = remember(targetMeasurementTypeId, allAvailableMeasurementTypes, defaultTypeKeys) {
     if (targetMeasurementTypeId != null) {
         setOf(targetMeasurementTypeId.toString())
     } else {
-        val defaultKeys = setOf(
+        val defaultKeys = defaultTypeKeys ?: setOf(
             MeasurementType.WEIGHT,
             MeasurementType.BMI,
             MeasurementType.BODY_FAT,
@@ -751,6 +776,9 @@ fun MeasurementChartTypeFilterRow(
     screenContextName: String,
     showFilterControls: Boolean,
     targetMeasurementTypeId: Int? = null,
+    typeSelectionContextName: String = screenContextName,
+    typeFilter: (MeasurementType) -> Boolean = { true },
+    defaultTypeKeys: Set<MeasurementType.Key<*>>? = null,
 ) {
     val scope = rememberCoroutineScope()
     val showTypeFilterRowSetting by rememberContextualBooleanSetting(
@@ -762,28 +790,28 @@ fun MeasurementChartTypeFilterRow(
     val effectiveShowTypeFilterRow =
         if (targetMeasurementTypeId != null) false else showTypeFilterRowSetting
     val allAvailableMeasurementTypes by sharedViewModel.measurementTypes.collectAsState()
-    val defaultSelectedTypesValue = rememberDefaultSelectedTypes(targetMeasurementTypeId, allAvailableMeasurementTypes)
+    val defaultSelectedTypesValue = rememberDefaultSelectedTypes(targetMeasurementTypeId, allAvailableMeasurementTypes, defaultTypeKeys)
 
     AnimatedVisibility(visible = effectiveShowTypeFilterRow) {
         MeasurementTypeFilterRow(
             allMeasurementTypesProvider  = { allAvailableMeasurementTypes },
             selectedTypeIdsFlowProvider  = {
                 sharedViewModel.observeSetting(
-                    "${screenContextName}${SELECTED_TYPES_SUFFIX}",
+                    "${typeSelectionContextName}${SELECTED_TYPES_SUFFIX}",
                     defaultSelectedTypesValue,
                 )
             },
             onPersistSelectedTypeIds     = { newIds ->
                 scope.launch {
                     sharedViewModel.saveSetting(
-                        "${screenContextName}${SELECTED_TYPES_SUFFIX}",
+                        "${typeSelectionContextName}${SELECTED_TYPES_SUFFIX}",
                         newIds,
                     )
                 }
             },
             filterLogic                  = { allTypes ->
                 allTypes.filter {
-                    it.isEnabled &&
+                    it.isEnabled && typeFilter(it) &&
                             (it.inputType == InputFieldType.FLOAT || it.inputType == InputFieldType.INT)
                 }
             },
@@ -794,7 +822,7 @@ fun MeasurementChartTypeFilterRow(
                         .find { it.id == targetMeasurementTypeId }
                         ?.let { listOf(it.id) } ?: emptyList()
                 } else {
-                    val defaultKeys = setOf(MeasurementType.WEIGHT, MeasurementType.BODY_FAT)
+                    val defaultKeys = defaultTypeKeys ?: setOf(MeasurementType.WEIGHT, MeasurementType.BODY_FAT)
                     selectableFilteredTypes
                         .filter { it.key in defaultKeys }
                         .map { it.id }

@@ -62,12 +62,10 @@ import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
 import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.common.vicoTheme
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToLong
 
 // Helper data class for holding 4 partitioned series
 private data class Quad<T>(val first: T, val second: T, val third: T, val fourth: T)
@@ -362,25 +360,26 @@ internal fun rememberMarkerVisibilityListener(
     chartSeries: List<ChartSeries>,
     onPointSelected: (timestamp: Long) -> Unit
 ): CartesianMarkerVisibilityListener {
-    val lastX = remember { mutableStateOf<Float?>(null) }
+    val lastX = remember { mutableStateOf<Double?>(null) }
 
     return remember(chartSeries, onPointSelected) {
         object : CartesianMarkerVisibilityListener {
             override fun onShown(marker: CartesianMarker, targets: List<CartesianMarker.Target>) {
-                lastX.value = targets.lastOrNull()?.x?.toFloat()
+                lastX.value = targets.lastOrNull()?.x
             }
             override fun onUpdated(marker: CartesianMarker, targets: List<CartesianMarker.Target>) {
-                lastX.value = targets.lastOrNull()?.x?.toFloat()
+                lastX.value = targets.lastOrNull()?.x
             }
             override fun onHidden(marker: CartesianMarker) {
                 val x = lastX.value ?: return
-                val point = chartSeries.flatMap { it.points }.find { it.x == x }
-                val date = point?.date ?: LocalDate.ofEpochDay(x.toLong())
-                onPointSelected(date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                chartSelectionTimestamp(chartSeries, x)?.let(onPointSelected)
             }
         }
     }
 }
+
+internal fun chartSelectionTimestamp(series: List<ChartSeries>, x: Double): Long? =
+    series.asSequence().flatMap { it.points.asSequence() }.firstOrNull { it.x == x }?.timestamp
 
 private enum class ChartDateScale(
     val dateSkeleton: String,
@@ -509,7 +508,7 @@ internal fun rememberChartDateAxis(aggregation: AggregationLevel): HorizontalAxi
         val formatters = ChartDateScale.entries.associateWith { LocaleUtils.dateFormatter(it.dateSkeleton) }
         CartesianValueFormatter { context, value, _ ->
             val scale = (context as? CartesianDrawingContext)?.let { ChartDateScale.of(it, aggregation) } ?: ChartDateScale.DAY
-            formatters.getValue(scale).format(LocalDate.ofEpochDay(value.roundToLong()))
+            formatters.getValue(scale).format(LocalDate.ofEpochDay(floor(value).toLong()))
         }
     }
     val color = vicoTheme.textColor

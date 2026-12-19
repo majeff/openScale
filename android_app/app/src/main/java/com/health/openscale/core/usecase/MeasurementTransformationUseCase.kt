@@ -409,11 +409,17 @@ class MeasurementTransformationUseCase @Inject constructor(
         measurement: Measurement,
         values: List<MeasurementValue>
     ): List<MeasurementValue> {
-        // History is ordered newest → oldest, so the first strictly older entry is the predecessor.
+        val clinicalTypes = setOf(
+            MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
+            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID,
+        )
+        // A standalone clinical reading must not become the predecessor of a body measurement.
         val previous = query.getMeasurementsForUser(measurement.userId).first()
             .firstOrNull {
                 it.measurement.id != measurement.id &&
-                    it.measurement.timestamp < measurement.timestamp
+                    it.measurement.timestamp < measurement.timestamp &&
+                    (it.values.none { value -> value.type.key in clinicalTypes } ||
+                        it.values.any { value -> value.type.key == MeasurementType.WEIGHT })
             } ?: return values
 
         val presentTypeIds = values.map { it.typeId }.toSet()
@@ -422,6 +428,7 @@ class MeasurementTransformationUseCase @Inject constructor(
             val type = previousValue.type
             if (type.id in presentTypeIds) return@mapNotNull null
             if (type.isDerived || type.isInternal || !type.isEnabled) return@mapNotNull null
+            if (type.key in clinicalTypes) return@mapNotNull null
 
             when (type.inputType) {
                 InputFieldType.FLOAT -> previousValue.value.floatValue

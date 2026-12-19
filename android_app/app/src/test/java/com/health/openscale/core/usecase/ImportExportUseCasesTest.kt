@@ -462,6 +462,73 @@ class ImportExportUseCasesTest {
     }
 
     @Test
+    fun csvRoundTrip_legacyClinicalColumnCollisionsPreserveBothValues() = runBlocking {
+        val keys = listOf(
+            MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,
+            MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID,
+        )
+        val builtins = repo.getAllMeasurementTypes().first().associateBy { it.identity }
+        val customIds = keys.map { key ->
+            repo.insertMeasurementType(
+                MeasurementType(identity = key.identity.replaceFirst("builtin.", "user."),
+                    name = "Legacy ${key.identity}", inputType = InputFieldType.FLOAT, unit = UnitType.NONE)
+            ).toInt()
+        }
+        repo.deleteAllMeasurementsForUser(userId)
+        val mId = db.measurementDao().insert(Measurement(userId = userId, timestamp = 1_741_000_000_000L)).toInt()
+        keys.forEachIndexed { index, key ->
+            db.measurementValueDao().insert(
+                MeasurementValue(measurementId = mId, typeId = builtins.getValue(key.identity).id, floatValue = 100f + index)
+            )
+            db.measurementValueDao().insert(
+                MeasurementValue(measurementId = mId, typeId = customIds[index], floatValue = 10f + index)
+            )
+        }
+        val file = File(context.cacheDir, "clinical-collision-${System.nanoTime()}.csv")
+        val resolver = context.contentResolver
+
+        useCases.exportUserToCsv(userId, Uri.fromFile(file), resolver).getOrThrow()
+        val header = file.readLines().first()
+        keys.forEach { key ->
+            assertThat(header).contains("identity:${key.identity}")
+            assertThat(header).contains("identity:${key.identity.replaceFirst("builtin.", "user.")}")
+        }
+        repo.deleteAllMeasurementsForUser(userId)
+        useCases.importUserFromCsv(userId, Uri.fromFile(file), resolver).getOrThrow()
+        val values = repo.getMeasurementsWithValuesForUser(userId).first().single().values
+            .associate { it.type.id to it.value.floatValue }
+        keys.forEachIndexed { index, key ->
+            assertThat(values[builtins.getValue(key.identity).id]).isEqualTo(100f + index)
+            assertThat(values[customIds[index]]).isEqualTo(10f + index)
+        }
+    }
+
+    @Test
+    fun csvImport_ambiguousLegacyClinicalHeaderFailsWithoutWriting() = runBlocking {
+        val customId = repo.insertMeasurementType(
+            MeasurementType(identity = "user.blood_glucose", name = "Old glucose", unit = UnitType.NONE)
+        ).toInt()
+        val before = repo.getMeasurementsWithValuesForUser(userId).first()
+        val resolver = context.contentResolver
+
+        val error = useCases.importUserFromCsv(
+            userId, csvUri("DATE,BLOOD_GLUCOSE\n2025-04-10,6.5\n"), resolver
+        ).exceptionOrNull()
+        assertThat(error).isNotNull()
+        assertThat(error!!.message).contains("identity:user.blood_glucose")
+        assertThat(error.message).contains("identity:builtin.blood_glucose")
+        assertThat(repo.getMeasurementsWithValuesForUser(userId).first()).isEqualTo(before)
+
+        val report = useCases.importUserFromCsv(
+            userId, csvUri("DATE,identity:user.blood_glucose\n2025-04-10,6.5\n"), resolver
+        ).getOrThrow()
+        assertThat(report.importedMeasurementsCount).isEqualTo(1)
+        val imported = repo.getMeasurementsWithValuesForUser(userId).first().flatMap { it.values }
+            .first { it.type.id == customId }
+        assertThat(imported.value.floatValue).isEqualTo(6.5f)
+    }
+
+    @Test
     fun csvImport_reportsColumnsItCouldNotMap() = runBlocking {
         val report = useCases.importUserFromCsv(
             userId,

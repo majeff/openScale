@@ -166,6 +166,10 @@
   <string name="measurement_type_fat_caliper">皮脂夾體脂</string>
   <string name="measurement_type_bmr">基礎代謝率</string>
   <string name="measurement_type_heart_rate">心率</string>
+  <string name="measurement_type_systolic_pressure">收縮壓</string>
+  <string name="measurement_type_diastolic_pressure">舒張壓</string>
+  <string name="measurement_type_blood_glucose">血糖</string>
+  <string name="measurement_type_uric_acid">尿酸</string>
   <string name="measurement_type_impedance">阻抗（高頻）</string>
   <string name="measurement_type_impedance_low">阻抗（低頻）</string>
   <string name="measurement_type_ecw">細胞外水分</string>
@@ -691,7 +695,15 @@
   <string name="import_error_no_valid_data">CSV 檔案中找不到有效資料，或所有列都包含錯誤。</string>
   <string name="import_error_missing_date_column">匯入失敗：CSV 標頭缺少必要的「date」欄位。</string>
   <string name="import_error_cannot_read_file">匯入失敗：無法讀取檔案。</string>
+  <string name="measurement_category_title">選擇量測類別</string>
+  <string name="measurement_category_all">全部</string>
+  <string name="measurement_category_empty">這個分類目前沒有量測紀錄。</string>
+  <string name="measurement_category_body">體重與身體數據</string>
+  <string name="measurement_category_blood_pressure">血壓</string>
+  <string name="measurement_category_glucose_uric_acid">血糖與尿酸</string>
+  <string name="measurement_category_invalid_values">請輸入大於零的收縮壓及舒張壓，或至少一筆大於零的血糖或尿酸數值。</string>
   <string name="import_error_generic">匯入時發生錯誤：%1$s</string>
+  <string name="csv_import_ambiguous_clinical_column">欄位 %1$s 對應多個量測類型。請將欄名改為正確的識別名稱（%2$s），再重新匯入。</string>
   <string name="import_no_users_available">沒有可供匯入的使用者。</string>
   <string name="delete_data_no_users_available">沒有可刪除的使用者資料。</string>
   <string name="delete_data_user_successful">已刪除 %1$s 的所有測量資料。</string>

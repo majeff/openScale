@@ -184,6 +184,17 @@
     <string name="measurement_type_fat_caliper">Fat Caliper</string>
     <string name="measurement_type_bmr">BMR</string>
     <string name="measurement_type_heart_rate">Heart Rate</string>
+    <string name="measurement_type_systolic_pressure">Systolic pressure</string>
+    <string name="measurement_type_diastolic_pressure">Diastolic pressure</string>
+    <string name="measurement_type_blood_glucose">Blood glucose</string>
+    <string name="measurement_type_uric_acid">Uric acid</string>
+    <string name="measurement_category_title">Choose measurement type</string>
+    <string name="measurement_category_all">All</string>
+    <string name="measurement_category_empty">No measurements in this category.</string>
+    <string name="measurement_category_body">Weight and body measurements</string>
+    <string name="measurement_category_blood_pressure">Blood pressure</string>
+    <string name="measurement_category_glucose_uric_acid">Blood glucose and uric acid</string>
+    <string name="measurement_category_invalid_values">Enter positive values for both blood pressure readings, or at least one blood glucose or uric acid reading.</string>
     <string name="measurement_type_impedance">Impedance (high)</string>
     <string name="measurement_type_impedance_low">Impedance (low)</string>
     <string name="measurement_type_ecw">Extracellular water</string>
@@ -838,6 +849,7 @@
     <string name="import_error_missing_date_column">Import failed: The mandatory column date is missing in the CSV header.</string>
     <string name="import_error_cannot_read_file">Import failed: Could not read the file.</string>
     <string name="import_error_generic">Error during import: %1$s</string>
+    <string name="csv_import_ambiguous_clinical_column">Column %1$s is ambiguous. Rename it to the correct identity (%2$s), then import again.</string>
     <string name="import_no_users_available">No users available for import.</string>
     <!-- Data Deletion Messages (User Specific) -->
     <string name="delete_data_no_users_available">No user data available to delete.</string>

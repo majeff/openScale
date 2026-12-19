@@ -57,7 +57,7 @@ object Routes {
     const val ABOUT_SETTINGS = "settings/about"
     const val TABLE_DRILLDOWN = "table_drilldown?start={start}&end={end}"
     const val MEASUREMENT_COMPARISON = "measurement_comparison?start={start}&end={end}&level={level}"
-    const val OVERVIEW_DRILLDOWN = "overview_drilldown?start={start}&end={end}"
+    const val OVERVIEW_DRILLDOWN = "overview_drilldown?start={start}&end={end}&category={category}"
 
     // Special constant for no title
     const val NO_TITLE_RESOURCE_ID = 0
@@ -70,8 +70,8 @@ object Routes {
     fun measurementDetail(measurementId: Int?, userId: Int?): String =
         "$MEASUREMENT_DETAIL?measurementId=${measurementId ?: -1}&userId=$userId"
 
-    fun overviewDrillDown(startMillis: Long, endMillis: Long) =
-        "overview_drilldown?start=$startMillis&end=$endMillis"
+    fun overviewDrillDown(startMillis: Long, endMillis: Long, category: String = "ALL") =
+        "overview_drilldown?start=$startMillis&end=$endMillis&category=$category"
 
     /**
      * Returns the navigation route for the table drill-down screen,

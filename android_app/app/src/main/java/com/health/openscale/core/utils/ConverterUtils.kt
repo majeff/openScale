@@ -206,6 +206,11 @@ object ConverterUtils {
     fun convertFloatValueUnit(value: Float, fromUnit: UnitType, toUnit: UnitType): Float {
         if (fromUnit == toUnit) return value
 
+        if (fromUnit == UnitType.GLUCOSE_MG_DL && toUnit == UnitType.GLUCOSE_MMOL_L) return value / 18.01559f
+        if (fromUnit == UnitType.GLUCOSE_MMOL_L && toUnit == UnitType.GLUCOSE_MG_DL) return value * 18.01559f
+        if (fromUnit == UnitType.URIC_ACID_MG_DL && toUnit == UnitType.URIC_ACID_UMOL_L) return value * 59.48f
+        if (fromUnit == UnitType.URIC_ACID_UMOL_L && toUnit == UnitType.URIC_ACID_MG_DL) return value / 59.48f
+
         // KG -> Andere Gewichtseinheiten
         if (fromUnit == UnitType.KG) {
             return when (toUnit) {

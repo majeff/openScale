@@ -56,7 +56,7 @@ import javax.inject.Singleton
 
 /**
  * High-level entry point that orchestrates the typical measurement flow:
- * query → enrich → filter → smooth → aggregate.
+ * query → filter by measurement → enrich → filter by time → aggregate → smooth.
  *
  * [pipeline] is the primary entry point for screens. It returns
  * [Flow<List<AggregatedMeasurement>>] — each entry carries period metadata
@@ -105,8 +105,11 @@ class MeasurementFacade @Inject constructor(
     fun enrichedFlowForUser(
         userId: Int,
         measurementTypesFlow: Flow<List<MeasurementType>>,
+        measurementFilter: ((MeasurementWithValues) -> Boolean)? = null,
     ): Flow<List<EnrichedMeasurement>> {
-        val base = query.getMeasurementsForUser(userId)
+        val source = query.getMeasurementsForUser(userId)
+        val base = if (measurementFilter == null) source
+            else source.map { list -> list.filter(measurementFilter) }
         return combine(base, measurementTypesFlow) { measurements, types ->
             if (measurements.isEmpty()) return@combine emptyList()
 
@@ -130,13 +133,13 @@ class MeasurementFacade @Inject constructor(
     }
 
     // -------------------------------------------------------------------------
-    // Full pipeline: query → enrich → filter → smooth → aggregate
+    // Full pipeline: query → filter by measurement → enrich → filter by time → aggregate → smooth
     // -------------------------------------------------------------------------
 
     /**
      * Full pipeline returning [AggregatedMeasurement] entries ready for UI consumption.
      *
-     * Aggregation is the final step, applied after smoothing.
+     * 先彙總再平滑。
      * When [aggregationLevelFlow] emits [AggregationLevel.NONE] every measurement is
      * wrapped individually ([AggregatedMeasurement.aggregatedFromCount] == 1).
      *
@@ -150,6 +153,7 @@ class MeasurementFacade @Inject constructor(
      * @param windowFlow            Window size for SMA (≥ 1).
      * @param maxGapDaysFlow        Max days between measurements before smoothing resets.
      * @param aggregationLevelFlow  Desired aggregation granularity (default: NONE).
+     * @param measurementFilter    在衍生趨勢及彙總前篩選原始紀錄；null 表示不篩選。
      */
     fun pipeline(
         userId: Int,
@@ -162,8 +166,9 @@ class MeasurementFacade @Inject constructor(
         windowFlow: Flow<Int>,
         maxGapDaysFlow: Flow<Int>,
         aggregationLevelFlow: Flow<AggregationLevel> = flowOf(AggregationLevel.NONE),
+        measurementFilter: ((MeasurementWithValues) -> Boolean)? = null,
     ): Flow<List<AggregatedMeasurement>> {
-        val enriched = enrichedFlowForUser(userId, measurementTypesFlow)
+        val enriched = enrichedFlowForUser(userId, measurementTypesFlow, measurementFilter)
 
         @OptIn(ExperimentalCoroutinesApi::class)
         val timeFiltered = combine(enriched, startTimeMillisFlow, endTimeMillisFlow) { list, startMs, endMs ->

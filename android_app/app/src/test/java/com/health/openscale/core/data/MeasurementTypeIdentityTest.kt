@@ -48,6 +48,7 @@ class MeasurementTypeIdentityTest {
     private val registryNames = historicalEnumNames.toMutableList().apply {
         add(indexOf("COMMENT") + 1, "PHOTO")
         add("SOURCE")
+        addAll(listOf("SYSTOLIC_PRESSURE", "DIASTOLIC_PRESSURE", "BLOOD_GLUCOSE", "URIC_ACID"))
     }
 
     @Test
