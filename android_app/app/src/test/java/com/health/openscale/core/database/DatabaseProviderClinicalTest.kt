@@ -162,9 +162,23 @@ class DatabaseProviderClinicalTest {
         repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f))
         repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 71f))
 
+        assertThat(provider.query(uri, null, null, null, null)).isNull()
+        assertThat(provider.query(uri, arrayOf("_ID", "datetime", "values_json"), null, null, null)).isNull()
+    }
+
+    @Test
+    fun snapshotApiReportsV6AndDistinguishesEmptyFromQueryFailure() {
+        val metaUri = Uri.parse("content://${DatabaseProvider.AUTHORITY}/meta")
+        provider.query(metaUri, null, null, null, null)!!.use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            assertThat(cursor.getInt(cursor.getColumnIndexOrThrow("apiVersion"))).isEqualTo(6)
+        }
         provider.query(uri, null, null, null, null)!!.use { cursor ->
             assertThat(cursor.count).isEqualTo(0)
-            assertThat(cursor.getColumnIndex("values_json")).isEqualTo(-1)
         }
+        db.close()
+        val usersUri = Uri.parse("content://${DatabaseProvider.AUTHORITY}/users")
+        assertThat(provider.query(usersUri, null, null, null, null)).isNull()
+        assertThat(provider.query(uri, null, null, null, null)).isNull()
     }
 }

@@ -129,7 +129,7 @@ class DatabaseProvider : ContentProvider() {
             return null
         }
 
-        val cursor: Cursor = when (uriMatcher.match(uri)) {
+        val cursor: Cursor? = when (uriMatcher.match(uri)) {
             MATCH_TYPE_META -> {
                 MatrixCursor(arrayOf("apiVersion", "versionCode"), 1).apply {
                     addRow(arrayOf<Any>(API_VERSION, BuildConfig.VERSION_CODE))
@@ -137,10 +137,12 @@ class DatabaseProvider : ContentProvider() {
             }
             MATCH_TYPE_USER_LIST -> {
                 runBlocking {
+                    var pendingCursor: MatrixCursor? = null
                     try {
                         val users = databaseRepository.getAllUsers().first()
                         val currentProjection = projection ?: arrayOf(UserColumns._ID, UserColumns.NAME)
                         val matrixCursor = MatrixCursor(currentProjection)
+                        pendingCursor = matrixCursor
                         users.forEach { user ->
                             val rowData = mutableListOf<Any?>()
                             if (currentProjection.contains(UserColumns._ID)) rowData.add(user.id.toLong())
@@ -149,8 +151,9 @@ class DatabaseProvider : ContentProvider() {
                         }
                         matrixCursor
                     } catch (e: Exception) {
+                        pendingCursor?.close()
                         LogManager.e(TAG, "Error querying users: ${e.message}", e)
-                        MatrixCursor(projection ?: arrayOf(UserColumns._ID), 0)
+                        null
                     }
                 }
             }
@@ -160,6 +163,7 @@ class DatabaseProvider : ContentProvider() {
                     return null
                 }
                 runBlocking {
+                    var pendingCursor: MatrixCursor? = null
                     try {
                         val measurementsWithValuesList =
                             databaseRepository.getMeasurementsWithValuesForUser(userIdFromUri).first()
@@ -174,6 +178,7 @@ class DatabaseProvider : ContentProvider() {
                         )
                         val currentProjection = projection ?: defaultMeasurementProjection
                         val matrixCursor = MatrixCursor(currentProjection)
+                        pendingCursor = matrixCursor
 
                         measurementsWithValuesList.forEach { mcv -> // mcv is MeasurementWithValues
                             val measurement = mcv.measurement
@@ -194,14 +199,15 @@ class DatabaseProvider : ContentProvider() {
                         }
                         matrixCursor
                     } catch (e: Exception) {
+                        pendingCursor?.close()
                         LogManager.e(TAG, "Error querying measurements for user $userIdFromUri: ${e.message}", e)
-                        MatrixCursor(projection ?: arrayOf(MeasurementColumns.DATETIME), 0)
+                        null
                     }
                 }
             }
             else -> throw IllegalArgumentException("Unknown URI for query: $uri")
         }
-        cursor.setNotificationUri(context!!.contentResolver, uri)
+        cursor?.setNotificationUri(context!!.contentResolver, uri)
         return cursor
     }
 
@@ -604,8 +610,9 @@ class DatabaseProvider : ContentProvider() {
          *      both directions — inbound entries without an identity are dropped.
          * v4 — measurements carry their [MeasurementColumns.SOURCE]; an insert may name its service.
          * v5 — an insert may omit weight when it includes valid generic measurement values.
+         * v6 — 查詢失敗回傳 null；同步值缺少類型或識別碼衝突時不產生不完整資料。
          */
-        private const val API_VERSION = 5
+        private const val API_VERSION = 6
         val AUTHORITY = BuildConfig.APPLICATION_ID + ".provider"
 
         private const val MATCH_TYPE_META = 1
