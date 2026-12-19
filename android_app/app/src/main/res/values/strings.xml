@@ -402,6 +402,14 @@
     <string name="found_devices_label">Found Devices:</string>
     <string name="device_saved_as_preferred">\'%1$s\' saved as preferred scale.</string>
     <string name="device_not_supported">%1$s is currently not supported.</string>
+    <string name="bluetooth_device_added">\'%1$s\' added to saved devices.</string>
+    <string name="bluetooth_device_save_error">Could not save the Bluetooth device. Check the log for details.</string>
+    <string name="selected_bluetooth_device_label">Selected device:</string>
+    <string name="bluetooth_device_added_unsupported">\'%1$s\' saved, but is not yet supported.</string>
+    <string name="other_saved_bluetooth_devices">Other saved devices</string>
+    <string name="select_saved_bluetooth_device">Select</string>
+    <string name="menu_save_bluetooth_device">Save device</string>
+    <string name="developer_mode_dialog_selects">%1$s becomes the selected device. %2$s remains saved.</string>
     <string name="no_devices_found_start_scan">No devices found. Start a new scan.</string>
     <string name="saved_scale_icon_desc">Saved scale indicator</string>
     <string name="supported_icon_desc">Supported device</string>

@@ -94,7 +94,7 @@ class BluetoothViewModelTest {
     // ---- delegation -------------------------------------------------------------------------
 
     @Test
-    fun delegationMethods_callThroughToFacade() {
+    fun delegationMethods_callThroughToFacade() = runTest(mainRule.dispatcher.scheduler) {
         vm.requestStopDeviceScan(); assertThat(fake.stopScanCalled).isTrue()
         vm.connectToSavedDevice(); assertThat(fake.connectCalled).isTrue()
         vm.disconnectDevice(); assertThat(fake.disconnectCalled).isTrue()

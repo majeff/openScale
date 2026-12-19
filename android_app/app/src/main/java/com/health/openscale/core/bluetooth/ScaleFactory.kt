@@ -113,6 +113,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -312,7 +313,7 @@ class ScaleFactory @Inject constructor(
             LogManager.i(TAG, "Developer mode active → routing '$scaleId' to DebugGattHandler. No measurement will be stored.")
             val debug = DebugGattHandler().apply {
                 select(DebugGattHandler.SUPPORT)
-                attachSettings(driverSettingsFor(this))
+                attachSettings(driverSettingsFor(this, address))
             }
             return createModernCommunicator(debug, DebugGattHandler.SUPPORT)
         }
@@ -340,14 +341,23 @@ class ScaleFactory @Inject constructor(
             sessions.getOrPut(model.id to address) {
                 HANDLERS[index]().apply {
                     select(model)
-                    attachSettings(driverSettingsFor(this))
+                    attachSettings(driverSettingsFor(this, address))
                 } to model
             }
         }
     }
 
-    private fun driverSettingsFor(handler: ScaleDeviceHandler) =
-        FacadeDriverSettings(settingsFacade, settingsScope, handler.javaClass.simpleName)
+    private fun driverSettingsFor(handler: ScaleDeviceHandler, address: String): FacadeDriverSettings {
+        val legacyOwner = runBlocking(Dispatchers.IO) {
+            withTimeout(2_000) { settingsFacade.legacyBluetoothDeviceAddress.first() }
+        }
+        return FacadeDriverSettings(
+            settingsFacade,
+            settingsScope,
+            handler.javaClass.simpleName,
+            if (legacyOwner.equals(address, ignoreCase = true)) null else address
+        )
+    }
 
     /**
      * Returns the model of the first handler that claims [device], or null if none does.

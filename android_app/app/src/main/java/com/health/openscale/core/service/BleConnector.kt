@@ -141,7 +141,7 @@ class BleConnector(
      * @param deviceInfo Information about the scanned device to connect to.
      */
     @SuppressLint("MissingPermission") // Permissions are expected to be checked by the caller.
-    fun connectToDevice(deviceInfo: ScannedDeviceInfo) {
+    fun connectToDevice(deviceInfo: ScannedDeviceInfo): Job =
         scope.launch {
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
@@ -175,7 +175,6 @@ class BleConnector(
             observeActiveCommunicatorEvents(deviceInfo)
             activeCommunicator?.connect(deviceInfo.address)
         }
-    }
 
     /**
      * Observes connection status and events from the [activeCommunicator].

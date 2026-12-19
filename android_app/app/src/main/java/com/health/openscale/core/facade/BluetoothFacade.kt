@@ -37,6 +37,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -68,6 +69,7 @@ interface BluetoothFacade {
     val pendingUserInteractionEvent: StateFlow<BluetoothEvent.UserInteractionRequired?>
 
     val savedDevice: StateFlow<ScannedDeviceInfo?>
+    val savedDevices: StateFlow<List<ScannedDeviceInfo>>
     val savedDeviceSupport: StateFlow<DeviceSupport?>
 
     fun startScan(durationMs: Long)
@@ -75,7 +77,9 @@ interface BluetoothFacade {
     fun connectToSavedDevice()
     fun attemptAutoConnectToSavedDevice()
     fun disconnect()
-    fun saveAsPreferred(device: ScannedDeviceInfo)
+    suspend fun saveAsPreferred(device: ScannedDeviceInfo)
+    suspend fun saveForDebug(device: ScannedDeviceInfo)
+    fun selectSavedDevice(address: String)
     fun removeSavedDevice()
     fun setSavedTuning(profile: TuningProfile)
     fun clearErrors()
@@ -113,6 +117,7 @@ class BluetoothFacadeImpl @Inject constructor(
     private val TAG = "BluetoothFacade"
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private var autoConnectJob: Job? = null
 
     // --- Managers ---
     private val scanner = BluetoothScannerManager(application, scope, scaleFactory)
@@ -143,8 +148,21 @@ class BluetoothFacadeImpl @Inject constructor(
 
     override val savedDevice: StateFlow<ScannedDeviceInfo?> =
         settingsFacade.observeSavedDevice()
-            .map { dev -> dev?.copy(determinedHandlerDisplayName = dev.scaleId?.let(scaleFactory::model)?.displayName) }
+            .map { dev -> dev?.let(::identifySavedDevice) }
             .stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
+    override val savedDevices: StateFlow<List<ScannedDeviceInfo>> =
+        settingsFacade.observeSavedDevices()
+            .map { devices -> devices.map(::identifySavedDevice) }
+            .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun identifySavedDevice(device: ScannedDeviceInfo): ScannedDeviceInfo {
+        val model = device.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(device)
+        return device.copy(
+            scaleId = model?.id ?: device.scaleId,
+            determinedHandlerDisplayName = model?.displayName
+        )
+    }
 
     // internal only (used by savedDeviceSupport); not part of the public interface
     val savedTuningProfile: StateFlow<TuningProfile> =
@@ -205,56 +223,118 @@ class BluetoothFacadeImpl @Inject constructor(
     override fun stopScan() = scanner.stopScan()
 
     override fun connectToSavedDevice() {
+        autoConnectJob?.cancel()
         scope.launch {
-            val dev = savedDevice.value
+            val dev = settingsFacade.observeSavedDevice().first()
             if (dev == null) {
                 LogManager.d(TAG, "No saved device snapshot found.")
                 return@launch
             }
-
-            val already = (connectionStatus.value == ConnectionStatus.CONNECTED ||
-                    connectionStatus.value == ConnectionStatus.CONNECTING) &&
-                    connectedDeviceAddress.value == dev.address
-            if (already) return@launch
-
-            // Developer mode has to reach unsupported scales too – that is its whole point.
-            val developerMode = settingsFacade.developerModeEnabled.first()
-            // Saved before scale ids existed: identify once from the stored advertisement and keep the id.
-            val model = dev.scaleId?.let(scaleFactory::model)
-                ?: scaleFactory.identify(dev)?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
-            val supported = model != null
-            if (!supported && !developerMode) {
-                LogManager.w(TAG, "Saved device '${dev.name}' is not recognized as supported anymore.")
-            }
-
-            // Work on a copy: `dev` is the instance the saved-device flow hands to the UI, and
-            // mutating it here used to overwrite the scale's identity (issue #1478).
-            // An unsupported device is handed over as such so the connector reports it to the user
-            // instead of the tap silently doing nothing.
-            val target = dev.copy(
-                determinedHandlerDisplayName = model?.displayName ?: dev.determinedHandlerDisplayName,
-                scaleId = model?.id ?: dev.scaleId
-            )
-
-            connection.connectToDevice(target)
+            connectDevice(dev)
         }
     }
 
-    override fun attemptAutoConnectToSavedDevice() = connectToSavedDevice()
+    private suspend fun connectDevice(dev: ScannedDeviceInfo): Job? {
+        val already = (connectionStatus.value == ConnectionStatus.CONNECTED ||
+                connectionStatus.value == ConnectionStatus.CONNECTING ||
+                connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING) &&
+                connectedDeviceAddress.value == dev.address
+        if (already) return null
 
-    override fun disconnect() = connection.disconnect()
+        val developerMode = settingsFacade.developerModeEnabled.first()
+        val model = dev.scaleId?.let(scaleFactory::model)
+            ?: scaleFactory.identify(dev)?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
+        if (model == null && !developerMode) {
+            LogManager.w(TAG, "Saved device '${dev.name}' is not recognized as supported anymore.")
+        }
+        return connection.connectToDevice(dev.copy(
+            determinedHandlerDisplayName = model?.displayName ?: dev.determinedHandlerDisplayName,
+            scaleId = model?.id ?: dev.scaleId
+        ))
+    }
 
-    override fun saveAsPreferred(device: ScannedDeviceInfo) {
+    override fun attemptAutoConnectToSavedDevice() {
+        autoConnectJob?.cancel()
+        autoConnectJob = scope.launch {
+            if (connectedDeviceAddress.value != null &&
+                (connectionStatus.value == ConnectionStatus.CONNECTED ||
+                    connectionStatus.value == ConnectionStatus.CONNECTING ||
+                    connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING)) {
+                return@launch
+            }
+            val devices = settingsFacade.observeSavedDevices().first()
+            if (devices.size <= 1) {
+                devices.firstOrNull()?.let { connectDevice(it) }
+                return@launch
+            }
+            val original = settingsFacade.observeSavedDevice().first()?.address
+            val connected = connectFirstAvailableAtStartup(
+                devices = devices,
+                status = connectionStatus,
+                timeoutMillis = 20_000,
+                start = { device ->
+                    val model = device.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(device)
+                    if (model == null) {
+                        LogManager.i(TAG, "Skipping unsupported saved Bluetooth device during startup.")
+                        StartupBluetoothAttempt.Skip
+                    } else {
+                        settingsFacade.selectSavedBluetoothDevice(device.address)
+                        if (settingsFacade.developerModeEnabled.first()) {
+                            LogManager.i(TAG, "Skipping diagnostic Bluetooth device during startup.")
+                            StartupBluetoothAttempt.Skip
+                        } else {
+                            val job = connectDevice(device.copy(scaleId = model.id))
+                            if (job == null) StartupBluetoothAttempt.AlreadyConnected
+                            else StartupBluetoothAttempt.Started(job)
+                        }
+                    }
+                },
+                onFailure = {
+                    LogManager.w(TAG, "Startup Bluetooth connection failed or timed out for a saved device.")
+                }
+            )
+            if (!connected) {
+                connection.disconnect()
+                if (original != null) settingsFacade.selectSavedBluetoothDevice(original)
+            }
+        }
+    }
+
+    override fun disconnect() {
+        autoConnectJob?.cancel()
+        connection.disconnect()
+    }
+
+    override suspend fun saveAsPreferred(device: ScannedDeviceInfo) {
+        settingsFacade.addSavedBluetoothDevice(device)
+    }
+
+    override suspend fun saveForDebug(device: ScannedDeviceInfo) {
+        autoConnectJob?.cancel()
+        if (connectedDeviceAddress.value != null &&
+            !connectedDeviceAddress.value.equals(device.address, ignoreCase = true)) {
+            connection.disconnect()
+        }
+        settingsFacade.addSavedBluetoothDevice(device, selectForDebug = true)
+    }
+
+    override fun selectSavedDevice(address: String) {
+        autoConnectJob?.cancel()
         scope.launch {
-            settingsFacade.saveSavedDevice(device)
+            if (connectedDeviceAddress.value != null &&
+                !connectedDeviceAddress.value.equals(address, ignoreCase = true)) {
+                connection.disconnect()
+            }
+            settingsFacade.selectSavedBluetoothDevice(address)
         }
     }
 
     override fun removeSavedDevice() {
+        autoConnectJob?.cancel()
         scope.launch {
-            settingsFacade.clearSavedBluetoothScale()
-            settingsFacade.clearBleDriverSettings()
-            settingsFacade.saveBluetoothTuneProfile(null)
+            val address = settingsFacade.observeSavedDevice().first()?.address ?: return@launch
+            if (connectedDeviceAddress.value.equals(address, ignoreCase = true)) connection.disconnect()
+            settingsFacade.removeSavedBluetoothDevice(address)
         }
     }
 
@@ -280,6 +360,7 @@ class BluetoothFacadeImpl @Inject constructor(
     }
 
     override fun close() {
+        autoConnectJob?.cancel()
         scanner.close()
         connection.close()
     }

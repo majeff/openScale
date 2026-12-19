@@ -22,6 +22,8 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,6 +93,7 @@ import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SharedViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -101,9 +105,7 @@ import com.health.openscale.ui.navigation.Routes
  * Responsibilities:
  * - Permission and BT enable flow.
  * - Start/stop scanning and show discovered devices.
- * - Show the currently saved device (if any), with actions:
- *     • Remove saved device
- *     • Enable debug (sets saved name to "Debug"; overview connects via Debug handler)
+ * - Show the selected device and other saved devices.
  * - Read-only display of DeviceSupport info for the saved device.
  *
  * Note: Connecting happens in the Overview via the BT icon, not here.
@@ -122,6 +124,7 @@ fun BluetoothScreen(
     // Observed state from ViewModel/facade
     val scannedDevices by bluetoothViewModel.scannedDevices.collectAsState()
     val savedDevice by bluetoothViewModel.savedDevice.collectAsState()
+    val savedDevices by bluetoothViewModel.savedDevices.collectAsState()
     val isScanning by bluetoothViewModel.isScanning.collectAsState()
     val scanError by bluetoothViewModel.scanError.collectAsState()
     val connectionError by bluetoothViewModel.connectionError.collectAsState()
@@ -134,6 +137,31 @@ fun BluetoothScreen(
     var showCompatibilityDialog by remember { mutableStateOf(false) }
     var deviceToSave by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
     var deviceToDebug by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
+
+    fun saveDevice(device: ScannedDeviceInfo, debug: Boolean = false) {
+        scope.launch {
+            try {
+                if (debug) bluetoothViewModel.saveDeviceForDebug(device)
+                else bluetoothViewModel.saveDeviceAsPreferred(device)
+                val message = when {
+                    debug -> resources.getString(R.string.snackbar_developer_for_device_enable_logs)
+                    device.isSupported -> resources.getString(R.string.bluetooth_device_added, device.name)
+                    else -> resources.getString(
+                        R.string.bluetooth_device_added_unsupported,
+                        device.name.ifEmpty { resources.getString(R.string.unknown_device) }
+                    )
+                }
+                sharedViewModel.showSnackbar(message, duration = SnackbarDuration.Short)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                LogManager.e(TAG, "Saving the Bluetooth device failed", error)
+                sharedViewModel.showSnackbar(
+                    resources.getString(R.string.bluetooth_device_save_error),
+                    duration = SnackbarDuration.Long
+                )
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         hasPermissions = hasBtPermissions(context)
@@ -247,7 +275,7 @@ fun BluetoothScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = stringResource(R.string.saved_scale_label),
+                                    text = stringResource(R.string.selected_bluetooth_device_label),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -326,6 +354,39 @@ fun BluetoothScreen(
                     Spacer(modifier = Modifier.size(16.dp))
                 }
 
+                val otherDevices = savedDevices.filterNot {
+                    it.address.equals(savedDevice?.address, ignoreCase = true)
+                }
+                if (otherDevices.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = stringResource(R.string.other_saved_bluetooth_devices),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        otherDevices.forEach { device ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(device.name.ifBlank { stringResource(R.string.unknown_device) })
+                                    Text(
+                                        text = if (device.isSupported) {
+                                            device.determinedHandlerDisplayName ?: stringResource(R.string.supported_label)
+                                        } else stringResource(R.string.not_supported_label),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                TextButton(onClick = { bluetoothViewModel.selectSavedDevice(device.address) }) {
+                                    Text(stringResource(R.string.select_saved_bluetooth_device))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.size(8.dp))
+                }
+
 
                 // --- SCAN BUTTON ---
                 ScanButton(
@@ -366,16 +427,7 @@ fun BluetoothScreen(
             CompatibilityAlertDialog(
                 onConfirm = {
                     deviceToSave?.let {
-                        bluetoothViewModel.saveDeviceAsPreferred(it)
-                        scope.launch {
-                            sharedViewModel.showSnackbar(
-                                resources.getString(
-                                    R.string.device_saved_as_preferred,
-                                    it.name
-                                ),
-                                duration = SnackbarDuration.Short
-                            )
-                        }
+                        saveDevice(it)
                     }
                 },
                 onDismiss = {
@@ -388,20 +440,13 @@ fun BluetoothScreen(
         deviceToDebug?.let { device ->
             DeveloperModeAlertDialog(
                 deviceName = device.name.ifEmpty { stringResource(R.string.unknown_device) },
-                replacedDeviceName = savedDevice
+                previousDeviceName = savedDevice
                     ?.takeIf { it.address != device.address }
                     ?.let { it.name.ifEmpty { stringResource(R.string.unknown_device) } },
                 onConfirm = {
                     // The device is stored with its real identity; only the setting marks the
                     // developer session, so turning it off later restores normal operation.
-                    bluetoothViewModel.saveDeviceAsPreferred(device)
-                    bluetoothViewModel.setDeveloperMode(true)
-                    scope.launch {
-                        sharedViewModel.showSnackbar(
-                            message = resources.getString(R.string.snackbar_developer_for_device_enable_logs),
-                            duration = SnackbarDuration.Long
-                        )
-                    }
+                    saveDevice(device, debug = true)
                 },
                 onDismiss = { deviceToDebug = null }
             )
@@ -430,21 +475,13 @@ fun BluetoothScreen(
                     items(scannedDevices, key = { it.address }) { device ->
                         DeviceCardItem(
                             deviceInfo = device,
-                            savedAddress = savedDevice?.address,
+                            savedAddresses = savedDevices.map { it.address }.toSet(),
                             onSavePreferred = {
                                 if (device.isSupported) {
                                     deviceToSave = device
                                     showCompatibilityDialog = true
                                 } else {
-                                    scope.launch {
-                                        sharedViewModel.showSnackbar(
-                                            resources.getString(
-                                                R.string.device_not_supported,
-                                                device.name.ifEmpty { resources.getString(R.string.unknown_device) }
-                                            ),
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
+                                    saveDevice(device)
                                 }
                             },
                             onSaveDebug = {
@@ -551,7 +588,7 @@ private fun CompatibilityAlertDialog(
 @Composable
 private fun DeveloperModeAlertDialog(
     deviceName: String,
-    replacedDeviceName: String?,
+    previousDeviceName: String?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -562,11 +599,10 @@ private fun DeveloperModeAlertDialog(
         text = {
             Column {
                 Text(stringResource(R.string.developer_mode_dialog_message, deviceName))
-                // Picking a different scale here silently swapped the saved one before.
-                replacedDeviceName?.let { replaced ->
+                previousDeviceName?.let { previous ->
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = stringResource(R.string.developer_mode_dialog_replaces, deviceName, replaced),
+                        text = stringResource(R.string.developer_mode_dialog_selects, deviceName, previous),
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -634,20 +670,20 @@ private fun CapabilityIconsRow(
  * Card item for a discovered Bluetooth device.
  * - Name/MAC left, RSSI + ⋮-menu right (menu is anchored to the rightmost IconButton).
  * - Menu offers:
- *     • Save as preferred (if supported)
+ *     • Save the device, including unsupported devices
  *     • Save as debug (always available)
  */
 @Composable
 fun DeviceCardItem(
     deviceInfo: ScannedDeviceInfo,
-    savedAddress: String?,
+    savedAddresses: Set<String>,
     onSavePreferred: () -> Unit,
     onSaveDebug: () -> Unit
 ) {
     val supportColor =
         if (deviceInfo.isSupported) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-    val isCurrentlySaved = (deviceInfo.address == savedAddress)
+    val isCurrentlySaved = savedAddresses.any { it.equals(deviceInfo.address, ignoreCase = true) }
 
     var showMenu by remember { mutableStateOf(false) }
 
@@ -726,15 +762,13 @@ fun DeviceCardItem(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false }
                     ) {
-                        if (deviceInfo.isSupported) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_save_as_preferred)) },
-                                onClick = {
-                                    showMenu = false
-                                    onSavePreferred()
-                                }
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_save_bluetooth_device)) },
+                            onClick = {
+                                showMenu = false
+                                onSavePreferred()
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_save_as_developer)) },
                             onClick = {

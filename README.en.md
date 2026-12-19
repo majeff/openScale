@@ -27,6 +27,8 @@ For this fork, the authoritative source is its [handler registry](android_app/ap
 
 For scales without Bluetooth, or Bluetooth scales not (yet) supported by openScale, measurements can be manually entered in a quick and easy way.
 
+Bluetooth settings can save multiple devices, including unsupported ones without enabling data collection. When startup auto-connect is enabled with multiple devices, supported non-diagnostic devices are tried in saved order until one connects or a broadcast device is found. The app does not continuously scan in the background.
+
 # Supported metrics :chart_with_upwards_trend:
 Weight, BMI (body mass index), body water, muscle, LBM (lean body mass), body fat, bone mass, waist circumference, waist-to-height ratio, hip circumference, waist-hip ratio, visceral fat, chest circumference, thigh circumference, biceps circumference, neck circumference, body fat caliper, BMR (basal metabolic rate), TDEE (Total Daily Energy Expenditure), Calories and custom metrics. Each entry can also have an optional comment.
 

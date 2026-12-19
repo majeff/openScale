@@ -317,6 +317,14 @@
   <string name="bluetooth_enabled_permissions_missing">藍牙已啟用，但仍缺少必要權限。</string>
   <string name="bluetooth_must_be_enabled_for_scan">必須啟用藍牙才能搜尋體重計。</string>
   <string name="saved_scale_label">已儲存的體重計：</string>
+  <string name="bluetooth_device_added">已儲存裝置「%1$s」。</string>
+  <string name="bluetooth_device_save_error">無法儲存藍牙裝置，請查看記錄。</string>
+  <string name="selected_bluetooth_device_label">目前選擇的裝置：</string>
+  <string name="bluetooth_device_added_unsupported">已儲存「%1$s」，但目前尚未支援。</string>
+  <string name="other_saved_bluetooth_devices">其他已儲存的裝置</string>
+  <string name="select_saved_bluetooth_device">選擇</string>
+  <string name="menu_save_bluetooth_device">儲存裝置</string>
+  <string name="developer_mode_dialog_selects">將選擇 %1$s；%2$s 仍會保留。</string>
   <string name="unknown_device">未知</string>
   <string name="stop_scan_button">停止掃描</string>
   <string name="search_for_scales_button">搜尋體重計</string>
