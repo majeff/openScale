@@ -22,29 +22,14 @@ Monitor and track your weight, BMI, body fat, body water, muscle and other body 
 * can be configured to only show the metrics you care about, and
 * respects your privacy and lets you decide what to do with your data.
 
-# Supported Bluetooth scales :rocket:
-openScale has built-in support for a number of Bluetooth (BLE or "smart") scales from  many manufacturers, e.g. Beurer, Sanitas, Yunmai, Xiaomi, etc. (see model list below). Together with our users we constantly improve and extend the set of supported scales and in many cases pick up where the original app falls short.
+# Bluetooth device support :rocket:
+For this fork, the authoritative source is its [handler registry](android_app/app/src/main/java/com/health/openscale/core/bluetooth/ScaleFactory.kt) and each handler's `models` declarations. The [device recognition test catalog](android_app/app/src/test/java/com/health/openscale/core/bluetooth/ScaleCatalog.kt) contains test cases, not a list of devices verified end to end.
 
-- Custom made Bluetooth scale
-- Bodecoder CHL818, CHL618 and SE208 (BDR_SE208)
-- Beurer BF105, BF500, BF600, BF700, BF710, BF720, BF800, BF850, BF950 and BF1000
-- Digoo DG-S038H
-- Excelvan CF369BLE
-- Exingtech Y1
-- Hesley (Yunchen)
-- MGB
-- Medisana BS444, BS440
-- Runtastic Libra
-- Sanitas SBF70
-- Silvercrest SBF75, SBF77
-- Vigorun
-- Xiaomi Mi scale v1 and v2
-- Yunmai Mini, SE and X
-- iHealth HS3
-- Easy Home 64050
-- and many more
-
-Please see [openScale wikipage](https://github.com/oliexdev/openScale/wiki/Supported-scales-in-openScale) for the full list and the level of support for each scale.
+- Bodecoder SE208 (`BDR_SE208`): a handler and a test using a captured result packet are present.
+- Sinocare scale (`Weight Scale`): a weight-only broadcast handler exists; it does not support Sinocare glucose meters.
+- Sinocare EA-19 and EA-26 Pro: vendor-app connections were observed, but openScale synchronization is not implemented or validated.
+- U32 blood pressure monitor: a vendor-app measurement and sync were observed; openScale synchronization is not implemented or validated.
+- Yuwell GU100: planned for testing; Bluetooth and measurement synchronization have not been verified in this work.
 
 For scales without Bluetooth, or Bluetooth scales not (yet) supported by openScale, measurements can be manually entered in a quick and easy way.
 
