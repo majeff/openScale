@@ -76,6 +76,7 @@ class SyncUseCases @Inject constructor(
             putExtra("id", measurement.id)
             putExtra("userId", measurement.userId)
             putExtra("date", measurement.timestamp)
+            putExtra("source", measurement.source.encode())
             putGenericValues(values)
         }
         startSyncService(pkgName, intent)
@@ -101,6 +102,7 @@ class SyncUseCases @Inject constructor(
             putExtra("id", measurement.id)
             putExtra("userId", measurement.userId)
             putExtra("date", measurement.timestamp)
+            putExtra("source", measurement.source.encode())
             putGenericValues(values)
         }
         startSyncService(pkgName, intent)

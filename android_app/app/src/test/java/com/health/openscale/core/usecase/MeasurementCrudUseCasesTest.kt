@@ -18,6 +18,7 @@
 package com.health.openscale.core.usecase
 
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -27,6 +28,7 @@ import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.User
@@ -259,14 +261,15 @@ class MeasurementCrudUseCasesTest {
         )
     }
 
-    /** The "values" extra of the next sync intent of [mode] sent to the sync app. */
-    private fun nextSyncValues(mode: String): String {
+    private fun nextSyncIntent(mode: String): Intent {
         val shadowApp = Shadows.shadowOf(app)
         while (true) {
             val intent = shadowApp.nextStartedService ?: error("no $mode sync intent was sent")
-            if (intent.getStringExtra("mode") == mode) return intent.getStringExtra("values").orEmpty()
+            if (intent.getStringExtra("mode") == mode) return intent
         }
     }
+
+    private fun nextSyncValues(mode: String) = nextSyncIntent(mode).getStringExtra("values").orEmpty()
 
     @Test
     fun saveMeasurement_syncIntents_carryTheDerivedValues() = runBlocking {
@@ -286,6 +289,24 @@ class MeasurementCrudUseCasesTest {
             listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 80f)),
         ).getOrThrow()
         assertThat(nextSyncValues("update")).contains("\"identity\":\"builtin.bmi\"")
+    }
+
+    @Test
+    fun saveMeasurement_syncIntentsPreserveSourceOnInsertAndUpdate() = runBlocking {
+        installSyncApp()
+        val source = MeasurementSource.Ble("test.scale")
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 4_000L, source = source),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 70f)),
+        ).getOrThrow()
+        assertThat(nextSyncIntent("insert").getStringExtra("source")).isEqualTo("ble:test.scale")
+
+        val weightValueId = repo.getValuesForMeasurement(id).first().first { it.typeId == weightId }.id
+        crud.saveMeasurement(
+            Measurement(id = id, userId = userId, timestamp = 4_000L, source = source),
+            listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 71f)),
+        ).getOrThrow()
+        assertThat(nextSyncIntent("update").getStringExtra("source")).isEqualTo("ble:test.scale")
     }
 
     @Test
