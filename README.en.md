@@ -25,8 +25,6 @@ Monitor and track your weight, BMI, body fat, body water, muscle and other body 
 # Bluetooth device support :rocket:
 For this fork, the authoritative source is its [handler registry](android_app/app/src/main/java/com/health/openscale/core/bluetooth/ScaleFactory.kt) and each handler's `models` declarations. The [device recognition test catalog](android_app/app/src/test/java/com/health/openscale/core/bluetooth/ScaleCatalog.kt) contains test cases, not a list of devices verified end to end.
 
-- Bodecoder SE208 (`BDR_SE208`): a handler and a test using a captured result packet are present.
-
 For scales without Bluetooth, or Bluetooth scales not (yet) supported by openScale, measurements can be manually entered in a quick and easy way.
 
 # Supported metrics :chart_with_upwards_trend:

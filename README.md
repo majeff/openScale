@@ -17,10 +17,6 @@ openScale 是開放原始碼的體重與身體數據紀錄工具，可顯示圖�
 
 本 fork 的體脂計支援以[本專案的裝置處理器註冊表](android_app/app/src/main/java/com/health/openscale/core/bluetooth/ScaleFactory.kt)及各處理器的 `models` 宣告為準；[裝置辨識測試目錄](android_app/app/src/test/java/com/health/openscale/core/bluetooth/ScaleCatalog.kt)提供測試案例，但不是實機驗證清單。不同型號可取得的資料不一定相同。
 
-| 裝置 | 本 fork 狀態 |
-| --- | --- |
-| Bodecoder SE208（`BDR_SE208`） | 已有裝置處理器，並以實際結果封包建立[解析測試](android_app/app/src/test/java/com/health/openscale/core/bluetooth/scales/BodecoderHandlerTest.kt)。 |
-
 沒有藍牙或尚未支援的裝置，可先手動輸入量測資料。
 
 ## 量測項目
