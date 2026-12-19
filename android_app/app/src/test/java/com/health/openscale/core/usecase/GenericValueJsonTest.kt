@@ -23,6 +23,7 @@ import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
 import org.json.JSONArray
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -253,5 +254,15 @@ class GenericValueJsonTest {
 
         assertThat(json).doesNotContain(photo.identity)
         assertThat(GenericValueJson.parse(json, allTypes + photo).map { it.first.id }).containsExactly(weightKg.id)
+    }
+
+    @Test
+    fun build_rejectsMissingTypesAndDuplicateIdentities() {
+        assertThrows(IllegalArgumentException::class.java) {
+            GenericValueJson.build(listOf(value(weightKg.id, 70f), value(9999, 10f)), typesById)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GenericValueJson.build(listOf(value(weightKg.id, 70f), value(weightKg.id, 71f)), typesById)
+        }
     }
 }

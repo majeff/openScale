@@ -23,7 +23,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
+import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.User
 import com.health.openscale.testutil.RoomTestSupport
 import kotlinx.coroutines.flow.first
@@ -151,5 +153,18 @@ class DatabaseProviderClinicalTest {
             }
         }
         assertThat(repo.getMeasurementsWithValuesForUser(userId).first()).isEmpty()
+    }
+
+    @Test
+    fun duplicateValuesFailTheSnapshotInsteadOfReturningPartialData() = runBlocking {
+        val weightId = repo.getAllMeasurementTypes().first().first { it.key == MeasurementType.WEIGHT }.id
+        val id = repo.insertMeasurement(Measurement(userId = userId, timestamp = 10_000L)).toInt()
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 71f))
+
+        provider.query(uri, null, null, null, null)!!.use { cursor ->
+            assertThat(cursor.count).isEqualTo(0)
+            assertThat(cursor.getColumnIndex("values_json")).isEqualTo(-1)
+        }
     }
 }

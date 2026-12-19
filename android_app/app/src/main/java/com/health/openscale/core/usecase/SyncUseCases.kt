@@ -28,6 +28,7 @@ import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -233,9 +234,15 @@ class SyncUseCases @Inject constructor(
      * custom without knowing openScale's enums.
      */
     private suspend fun Intent.putGenericValues(values: List<MeasurementValue>) {
-        val typesById = runCatching { measurementTypeUseCases.getAll() }.getOrNull()
-            ?.associateBy { it.id } ?: return
-        putExtra("values", GenericValueJson.build(values, typesById))
+        try {
+            val typesById = measurementTypeUseCases.getAll().associateBy { it.id }
+            putExtra("values", GenericValueJson.build(values, typesById))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LogManager.e("SyncUseCases", "Failed to build sync values; requesting a fresh snapshot", e)
+            putExtra("mode", "changed")
+        }
     }
 
     private companion object {
@@ -289,9 +296,13 @@ object GenericValueJson {
 
     fun build(values: List<MeasurementValue>, typesById: Map<Int, MeasurementType>): String {
         val arr = JSONArray()
+        val identities = HashSet<String>()
         for (v in values) {
-            val type = typesById[v.typeId] ?: continue
+            val type = requireNotNull(typesById[v.typeId]) { "Missing measurement type ${v.typeId}" }
             if (type.inputType == InputFieldType.IMAGE) continue
+            require(type.identity.isNotBlank() && identities.add(type.identity)) {
+                "Missing or duplicate measurement type identity"
+            }
             val obj = JSONObject()
             obj.put("identity", type.identity)
             obj.put("name", type.name ?: MeasurementType.identityColumnKey(type.identity))

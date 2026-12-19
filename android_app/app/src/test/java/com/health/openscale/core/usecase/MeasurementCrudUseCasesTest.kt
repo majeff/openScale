@@ -272,6 +272,22 @@ class MeasurementCrudUseCasesTest {
     private fun nextSyncValues(mode: String) = nextSyncIntent(mode).getStringExtra("values").orEmpty()
 
     @Test
+    fun syncEventsWithUnknownTypesRequestSnapshotInsteadOfSendingPartialValues() = runBlocking {
+        installSyncApp()
+        val sync = SyncUseCases(app, MeasurementTypeCrudUseCases(repo, app))
+        val measurement = Measurement(id = 7, userId = userId, timestamp = 4_000L)
+        val values = listOf(
+            MeasurementValue(measurementId = 7, typeId = weightId, floatValue = 70f),
+            MeasurementValue(measurementId = 7, typeId = Int.MAX_VALUE, floatValue = 1f),
+        )
+
+        sync.triggerSyncInsert(measurement, values, "com.health.openscale.sync").getOrThrow()
+        assertThat(nextSyncIntent("changed").hasExtra("values")).isFalse()
+        sync.triggerSyncUpdate(measurement, values, "com.health.openscale.sync").getOrThrow()
+        assertThat(nextSyncIntent("changed").hasExtra("values")).isFalse()
+    }
+
+    @Test
     fun saveMeasurement_syncIntents_carryTheDerivedValues() = runBlocking {
         // The sync app must see the stored measurement, derived values included — the same thing
         // it reads through the ContentProvider. The edit dialog never passes derived values in.
