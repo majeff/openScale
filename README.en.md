@@ -34,10 +34,19 @@ Weight, BMI (body mass index), body water, muscle, LBM (lean body mass), body fa
 
 Blood pressure, glucose and uric acid can be entered in separate manual-entry categories.
 Glucose supports mg/dL and mmol/L; uric acid supports mg/dL and µmol/L. These readings are not
-carried forward to the next measurement. Bluetooth device support and Health Connect
-synchronization for these metrics are not yet available.
-The overview categories and charts are in development: category aggregation filters raw
-measurements before calculating averages and counts. The UI has not yet been tested on a device.
+carried forward to the next measurement.
+
+Bodecoder SE208 handles delayed `0x14` composition results and treats `0x02` as a
+non-terminal pending status. Sinocare EA19/EA26 Pro currently exposes only device recognition
+and `53 4E` frame validation; glucose fields, history commands and reading decoding are not
+implemented. Yuwell GU100 has no dedicated handler yet because verified UUIDs, history commands
+and result frames are unavailable.
+
+Health Connect synchronization is provided by the separately installed openScale-sync app.
+It currently supports two-way blood-pressure sync and glucose export; uric acid remains local
+to openScale. The overview categories and charts are in development: category aggregation
+filters raw measurements before calculating averages and counts. The UI has not yet been tested
+on a device.
 
 Clinical provider inputs use canonical `mm[Hg]` for blood pressure and `mg/dL` for glucose and
 uric acid, with finite positive values. An omitted unit is accepted for older senders; an explicitly
@@ -69,7 +78,7 @@ This app has no ads and requests no unnecessary permissions. The location permis
 
 openScale doesn't send any data to a cloud and not having permission to access the internet is a strong guarantee of that.
 
-If you want to synchronize your openScale measurements with external services, you can install [openScale sync](https://github.com/oliexdev/openScale-sync).
+If you want to synchronize your openScale measurements with external services, you can install [openScale sync](https://github.com/oliexdev/openScale-sync). Health Connect is a device-local data exchange layer, not cloud backup. This fork's openScale-sync also provides Google Drive backup, requiring separate authorization and access limited to Drive's hidden app-data folder.
 
 # Questions & Issues :thinking:
 
