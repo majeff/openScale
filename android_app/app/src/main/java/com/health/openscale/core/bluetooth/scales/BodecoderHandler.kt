@@ -91,9 +91,8 @@ open class BodecoderHandler : ScaleDeviceHandler() {
             Step.PROFILE -> when {
                 packet.status == STATUS_OK -> {
                     if (isPortable()) {
-                        step = Step.BIA_START
-                        send(BodecoderProtocol.testingBia(), "BIA start")
-                        armTimeout(15_000, "BIA start")
+                        step = Step.WEIGHT_FINAL
+                        armTimeout(60_000, "portable weight")
                     } else {
                         step = Step.WEIGHT_START
                         armTimeout(30_000, "weight start")
@@ -121,14 +120,23 @@ open class BodecoderHandler : ScaleDeviceHandler() {
                 else -> fail("weight", packet.status)
             }
 
-            Step.WEIGHT_FINAL -> if (packet.status == STATUS_WEIGHT_FINAL) {
-                step = Step.POLE
-                armTimeout(35_000, "hand electrodes")
-                poleJob = scope.launch {
-                    delay(9_000)
-                    if (step == Step.POLE) send(BodecoderProtocol.connectPole(), "connect hand electrodes")
+            Step.WEIGHT_FINAL -> when {
+                isPortable() && isWeightStatus(packet.status) -> {
+                    logIntermediate(packet)
+                    step = Step.BIA_START
+                    send(BodecoderProtocol.testingBia(), "BIA start")
+                    armTimeout(20_000, "BIA start")
                 }
-            } else fail("final weight", packet.status)
+                packet.status == STATUS_WEIGHT_FINAL -> {
+                    step = Step.POLE
+                    armTimeout(35_000, "hand electrodes")
+                    poleJob = scope.launch {
+                        delay(9_000)
+                        if (step == Step.POLE) send(BodecoderProtocol.connectPole(), "connect hand electrodes")
+                    }
+                }
+                else -> fail("final weight", packet.status)
+            }
 
             Step.POLE -> if (packet.status == STATUS_OK) {
                 step = Step.BIA_START
@@ -143,7 +151,7 @@ open class BodecoderHandler : ScaleDeviceHandler() {
                         delay(if (isPortable()) 4_000 else 0)
                         if (step == Step.BIA_START) {
                             step = Step.RESULT
-                            armTimeout(20_000, "BIA result")
+                            armTimeout(if (isPortable()) 60_000 else 20_000, "BIA result")
                         }
                     }
                 }

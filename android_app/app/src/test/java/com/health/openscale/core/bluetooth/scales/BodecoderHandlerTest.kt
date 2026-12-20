@@ -125,8 +125,12 @@ class BodecoderHandlerTest {
         handler.attach(transport, callbacks, InMemorySettings(), FixedDataProvider(user), CoroutineScope(Dispatchers.Unconfined))
         handler.connected(user)
         handler.notification(transport.characteristic, response(0x01, byteArrayOf(1)), user)
+        handler.notification(transport.characteristic, response(0x01, byteArrayOf()), user)
 
+        assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(0)
         handler.notification(transport.characteristic, response(0x10, byteArrayOf(0x0E, 0x10)), user)
+        assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(1)
+        handler.notification(transport.characteristic, response(0x16, byteArrayOf()), user)
         val result = response(0x14, hex("FF FF 45 FF 01 33 06 AE FF FF FF FF FF FF 01 14 02 23 01 2A 00 8E 00 FA 05 EC 00 1D 02 DD 00 00 00 00 02 4E FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF 03 E8 03 EB 03 E8"))
         val corrupt = result.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
         handler.notification(transport.characteristic, corrupt, user)
@@ -159,8 +163,9 @@ class BodecoderHandlerTest {
 
     private class CapturingTransport : ScaleDeviceHandler.Transport {
         val characteristic = UUID.fromString("0000ffb2-0000-1000-8000-00805f9b34fb")
+        val payloads = mutableListOf<ByteArray>()
         override fun setNotifyOn(service: UUID, characteristic: UUID) = Unit
-        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) = Unit
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) { payloads += payload.copyOf() }
         override fun read(service: UUID, characteristic: UUID) = Unit
         override fun disconnect() = Unit
         override fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean = true
