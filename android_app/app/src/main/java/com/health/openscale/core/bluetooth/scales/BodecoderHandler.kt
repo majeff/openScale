@@ -91,8 +91,9 @@ open class BodecoderHandler : ScaleDeviceHandler() {
             Step.PROFILE -> when {
                 packet.status == STATUS_OK -> {
                     if (isPortable()) {
-                        step = Step.WEIGHT_FINAL
-                        armTimeout(60_000, "portable weight")
+                        step = Step.BIA_START
+                        send(BodecoderProtocol.testingBia(), "BIA start")
+                        armTimeout(15_000, "BIA start")
                     } else {
                         step = Step.WEIGHT_START
                         armTimeout(30_000, "weight start")
@@ -120,23 +121,14 @@ open class BodecoderHandler : ScaleDeviceHandler() {
                 else -> fail("weight", packet.status)
             }
 
-            Step.WEIGHT_FINAL -> when {
-                isPortable() && isWeightStatus(packet.status) -> {
-                    logIntermediate(packet)
-                    step = Step.BIA_START
-                    send(BodecoderProtocol.testingBia(), "BIA start")
-                    armTimeout(20_000, "BIA start")
+            Step.WEIGHT_FINAL -> if (packet.status == STATUS_WEIGHT_FINAL) {
+                step = Step.POLE
+                armTimeout(35_000, "hand electrodes")
+                poleJob = scope.launch {
+                    delay(9_000)
+                    if (step == Step.POLE) send(BodecoderProtocol.connectPole(), "connect hand electrodes")
                 }
-                packet.status == STATUS_WEIGHT_FINAL -> {
-                    step = Step.POLE
-                    armTimeout(35_000, "hand electrodes")
-                    poleJob = scope.launch {
-                        delay(9_000)
-                        if (step == Step.POLE) send(BodecoderProtocol.connectPole(), "connect hand electrodes")
-                    }
-                }
-                else -> fail("final weight", packet.status)
-            }
+            } else fail("final weight", packet.status)
 
             Step.POLE -> if (packet.status == STATUS_OK) {
                 step = Step.BIA_START

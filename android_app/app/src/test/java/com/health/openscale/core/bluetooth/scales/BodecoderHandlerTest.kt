@@ -127,7 +127,7 @@ class BodecoderHandlerTest {
         handler.notification(transport.characteristic, response(0x01, byteArrayOf(1)), user)
         handler.notification(transport.characteristic, response(0x01, byteArrayOf()), user)
 
-        assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(0)
+        assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(1)
         handler.notification(transport.characteristic, response(0x10, byteArrayOf(0x0E, 0x10)), user)
         assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(1)
         handler.notification(transport.characteristic, response(0x16, byteArrayOf()), user)
