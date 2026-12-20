@@ -148,8 +148,10 @@ open class BodecoderHandler : ScaleDeviceHandler() {
                     }
                 }
                 packet.status == STATUS_RESULT -> processResult(packet, user)
+                // 原廠 Bodecoder 3.0.4 的 SE208 狀態機會忽略 0x02 而不重送或切換狀態。
+                // 此處將它視為非終止的等待狀態，使延遲的 0x14 結果仍可被處理。
                 isPortable() && packet.status == STATUS_RESULT_PENDING -> {
-                    logD("BIA result pending; keeping the BIA session open")
+                    logD("BIA result pending (status 0x02); keeping the session open")
                     armTimeout(60_000, "BIA result")
                 }
                 isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
@@ -159,8 +161,9 @@ open class BodecoderHandler : ScaleDeviceHandler() {
             Step.RESULT -> when {
                 packet.status == STATUS_RESULT -> processResult(packet, user)
                 isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
+                // 0x02 的處理理由同上方 Step.BIA_START。
                 isPortable() && packet.status == STATUS_RESULT_PENDING -> {
-                    logD("BIA result pending; keeping the result window open")
+                    logD("BIA result pending (status 0x02); keeping the result window open")
                     armTimeout(60_000, "BIA result")
                 }
                 else -> fail("result", packet.status)

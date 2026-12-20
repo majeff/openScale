@@ -92,6 +92,17 @@ class BodecoderHandlerTest {
     }
 
     @Test
+    fun `recognizes SE208 status 0x02 as pending without result payload`() {
+        val reassembler = BodecoderProtocol.Reassembler()
+        val packets = reassembler.append(response(0x02, byteArrayOf()))
+
+        assertThat(packets).hasSize(1)
+        assertThat(packets.single().status).isEqualTo(0x02)
+        assertThat(packets.single().rely).isEmpty()
+        assertThat(BodecoderProtocol.parseMeasurement(packets.single().rely)).isNull()
+    }
+
+    @Test
     fun `parses body composition result`() {
         val rely = ByteArray(63)
         put16(rely, 14, 234)
