@@ -88,6 +88,7 @@ object SettingsPreferenceKeys {
     val SAVED_BLUETOOTH_DEVICE_RSSI           = intPreferencesKey("saved_bluetooth_device_rssi")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS  = stringSetPreferencesKey("saved_bluetooth_device_service_uuids")
     val SAVED_BLUETOOTH_DEVICE_SCALE_ID       = stringPreferencesKey("saved_bluetooth_device_scale_id")
+    val SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID = stringPreferencesKey("saved_bluetooth_device_manual_scale_id")
     val SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA   = stringPreferencesKey("saved_bluetooth_device_manufacturer_data")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_DATA   = stringPreferencesKey("saved_bluetooth_device_service_data")
     val SAVED_BLUETOOTH_TUNE_PROFILE = stringPreferencesKey("saved_bluetooth_tune_profile")
@@ -525,6 +526,7 @@ class SettingsFacadeImpl @Inject constructor(
             put("manufacturerData", JSONObject(prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA] ?: "{}"))
             put("serviceData", JSONObject(prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA] ?: "{}"))
             put("scaleId", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] ?: JSONObject.NULL)
+            put("manualScaleId", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID] ?: JSONObject.NULL)
             put("developerMode", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE] ?: false)
             put("tuningProfile", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_TUNE_PROFILE] ?: JSONObject.NULL)
         }
@@ -550,6 +552,8 @@ class SettingsFacadeImpl @Inject constructor(
         prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS] = device.serviceUuids.map(UUID::toString).toSet()
         device.scaleId?.let { prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] = it }
             ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+        device.manualScaleId?.let { prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID] = it }
+            ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
         prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA] = encoded.getJSONObject("manufacturerData").toString()
         prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA] = encoded.getJSONObject("serviceData").toString()
         prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE] = saved.developerMode
@@ -635,6 +639,7 @@ class SettingsFacadeImpl @Inject constructor(
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI)
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS)
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
                     prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE)
@@ -660,6 +665,7 @@ class SettingsFacadeImpl @Inject constructor(
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT)

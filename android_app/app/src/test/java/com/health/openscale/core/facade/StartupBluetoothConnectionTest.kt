@@ -73,6 +73,23 @@ class StartupBluetoothConnectionTest {
     }
 
     @Test
+    fun selectedDeviceIsAttemptedBeforeOtherSavedDevices() = runTest {
+        val status = MutableStateFlow(ConnectionStatus.NONE)
+        val attempted = mutableListOf<String>()
+        val selected = "selected"
+        val ordered = listOf("other", "selected").sortedWith(compareByDescending { it == selected })
+
+        val connected = connectFirstAvailableAtStartup(ordered, status, 1_000, { device ->
+            attempted += device
+            status.value = ConnectionStatus.CONNECTED
+            StartupBluetoothAttempt.Started(completedJob())
+        }, {})
+
+        assertThat(connected).isTrue()
+        assertThat(attempted).containsExactly("selected")
+    }
+
+    @Test
     fun cancellationDoesNotStartAnotherDevice() = runTest {
         val status = MutableStateFlow(ConnectionStatus.CONNECTING)
         val attempted = mutableListOf<Int>()

@@ -47,6 +47,22 @@ class SavedBluetoothDevicesTest {
     }
 
     @Test
+    fun manualModelSelectionIsPersistedAndRecognized() = runTest {
+        val settings = settings()
+        val selected = device("AA:BB:CC:DD:EE:01").copy(
+            scaleId = "sinocare.ea19",
+            manualScaleId = "sinocare.ea19",
+        )
+
+        settings.saveSavedDevice(selected)
+
+        val restored = settings.observeSavedDevices().first().single()
+        assertThat(restored.scaleId).isEqualTo("sinocare.ea19")
+        assertThat(restored.manualScaleId).isEqualTo("sinocare.ea19")
+        assertThat(settings.observeSavedDevice().first()?.manualScaleId).isEqualTo("sinocare.ea19")
+    }
+
+    @Test
     fun addingDevicePreservesLegacySelectionAndAdvertisement() = runTest {
         val settings = settings()
         val first = device("AA:BB:CC:DD:EE:01", "scale.first")

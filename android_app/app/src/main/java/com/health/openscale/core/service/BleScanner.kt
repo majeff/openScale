@@ -25,6 +25,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.SparseArray
 import com.health.openscale.core.bluetooth.ScaleFactory
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
+import com.health.openscale.core.bluetooth.scales.DeviceCategory
 import com.health.openscale.core.utils.LogManager
 import com.welie.blessed.BluetoothCentralManager
 import com.welie.blessed.BluetoothCentralManagerCallback
@@ -61,10 +63,13 @@ data class ScannedDeviceInfo(
     val manufacturerData: SparseArray<ByteArray>?,
     val serviceData: Map<UUID, ByteArray> = emptyMap(),
     var determinedHandlerDisplayName: String? = null,
-    var scaleId: String? = null
+    var scaleId: String? = null,
+    var deviceCategory: DeviceCategory? = null,
+    var deviceAvailability: DeviceAvailability? = null,
+    var manualScaleId: String? = null,
 ) {
-    /** Whether openScale has a handler for this device. */
-    val isSupported: Boolean get() = scaleId != null
+    val isRecognized: Boolean get() = scaleId != null
+    val isSupported: Boolean get() = isRecognized && deviceAvailability != DeviceAvailability.RECOGNIZED_NOT_IMPLEMENTED
 }
 
 /**
@@ -272,6 +277,8 @@ class BluetoothScannerManager(
             scaleFactory.identify(newDevice)?.let { model ->
                 newDevice.determinedHandlerDisplayName = model.displayName
                 newDevice.scaleId = model.id
+                newDevice.deviceCategory = model.category
+                newDevice.deviceAvailability = model.availability
             }
 
             val existingDevice = deviceMap[newDevice.address]
@@ -292,6 +299,9 @@ class BluetoothScannerManager(
                         rssi = newDevice.rssi,
                         determinedHandlerDisplayName = newDevice.determinedHandlerDisplayName ?: existingDevice.determinedHandlerDisplayName,
                         scaleId = newDevice.scaleId ?: existingDevice.scaleId,
+                        manualScaleId = newDevice.manualScaleId ?: existingDevice.manualScaleId,
+                        deviceCategory = newDevice.deviceCategory ?: existingDevice.deviceCategory,
+                        deviceAvailability = newDevice.deviceAvailability ?: existingDevice.deviceAvailability,
                         serviceUuids = if (newDevice.serviceUuids.isNotEmpty()) newDevice.serviceUuids else existingDevice.serviceUuids,
                         manufacturerData = newDevice.manufacturerData ?: existingDevice.manufacturerData,
                         serviceData = newDevice.serviceData.ifEmpty { existingDevice.serviceData }

@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.TuningProfile
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.User
@@ -93,6 +94,7 @@ interface BluetoothFacade {
 
     /** Display name of the scale model [scaleId], or null if no handler declares it. */
     fun scaleModelName(scaleId: String): String?
+    fun selectableDeviceModels(): List<DeviceSupport>
 }
 
 /**
@@ -157,10 +159,12 @@ class BluetoothFacadeImpl @Inject constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun identifySavedDevice(device: ScannedDeviceInfo): ScannedDeviceInfo {
-        val model = device.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(device)
+        val model = scaleFactory.resolve(device)
         return device.copy(
             scaleId = model?.id ?: device.scaleId,
-            determinedHandlerDisplayName = model?.displayName
+            determinedHandlerDisplayName = model?.displayName,
+            deviceCategory = model?.category ?: device.deviceCategory,
+            deviceAvailability = model?.availability ?: device.deviceAvailability,
         )
     }
 
@@ -175,7 +179,7 @@ class BluetoothFacadeImpl @Inject constructor(
     override val savedDeviceSupport: StateFlow<DeviceSupport?> =
         combine(savedDevice, savedTuningProfile) { dev, tuning ->
             if (dev == null) return@combine null
-            val base = dev.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(dev) ?: return@combine null
+            val base = scaleFactory.resolve(dev) ?: return@combine null
             base.copy(tuningProfile = tuning)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -186,6 +190,8 @@ class BluetoothFacadeImpl @Inject constructor(
     }
 
     override fun scaleModelName(scaleId: String): String? = scaleFactory.model(scaleId)?.displayName
+
+    override fun selectableDeviceModels(): List<DeviceSupport> = scaleFactory.selectableModels()
 
     @Composable
     override fun DeviceConfigurationUi() {
@@ -242,15 +248,16 @@ class BluetoothFacadeImpl @Inject constructor(
         if (already) return null
 
         val developerMode = settingsFacade.developerModeEnabled.first()
-        val model = dev.scaleId?.let(scaleFactory::model)
-            ?: scaleFactory.identify(dev)?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
+        val model = scaleFactory.resolve(dev)
+            ?.also { settingsFacade.saveSavedDevice(dev.copy(scaleId = it.id)) }
         if (model == null && !developerMode) {
             LogManager.w(TAG, "Saved device '${dev.name}' is not recognized as supported anymore.")
         }
-        return connection.connectToDevice(dev.copy(
+        val selected = dev.copy(
             determinedHandlerDisplayName = model?.displayName ?: dev.determinedHandlerDisplayName,
             scaleId = model?.id ?: dev.scaleId
-        ))
+        )
+        return connection.connectToDevice(selected)
     }
 
     override fun attemptAutoConnectToSavedDevice() {
@@ -268,14 +275,19 @@ class BluetoothFacadeImpl @Inject constructor(
                 return@launch
             }
             val original = settingsFacade.observeSavedDevice().first()?.address
+            val ordered = devices.sortedWith(compareByDescending<ScannedDeviceInfo> {
+                it.address.equals(original, ignoreCase = true)
+            })
             val connected = connectFirstAvailableAtStartup(
-                devices = devices,
+                devices = ordered,
                 status = connectionStatus,
                 timeoutMillis = 20_000,
                 start = { device ->
-                    val model = device.scaleId?.let(scaleFactory::model) ?: scaleFactory.identify(device)
-                    if (model == null) {
-                        LogManager.i(TAG, "Skipping unsupported saved Bluetooth device during startup.")
+                    val model = scaleFactory.resolve(device)
+
+
+                    if (model == null || model.availability != DeviceAvailability.SUPPORTED) {
+                        LogManager.i(TAG, "Skipping saved Bluetooth device without an implemented protocol during startup.")
                         StartupBluetoothAttempt.Skip
                     } else {
                         settingsFacade.selectSavedBluetoothDevice(device.address)

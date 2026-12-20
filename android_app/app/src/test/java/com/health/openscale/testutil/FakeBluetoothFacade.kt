@@ -83,4 +83,5 @@ class FakeBluetoothFacade : BluetoothFacade {
     override fun DeviceConfigurationUi() { /* no-op in tests */ }
 
     override fun scaleModelName(scaleId: String): String? = null
+    override fun selectableDeviceModels(): List<DeviceSupport> = emptyList()
 }
