@@ -89,6 +89,8 @@ import androidx.core.content.ContextCompat
 import com.health.openscale.R
 import com.health.openscale.core.bluetooth.scales.DeviceCapability
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
+import com.health.openscale.core.bluetooth.scales.DeviceCategory
 import com.health.openscale.core.service.ScannedDeviceInfo
 import com.health.openscale.core.utils.LogManager
 import com.health.openscale.ui.shared.SharedViewModel
@@ -137,6 +139,8 @@ fun BluetoothScreen(
     var showCompatibilityDialog by remember { mutableStateOf(false) }
     var deviceToSave by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
     var deviceToDebug by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
+    var deviceToIdentify by remember { mutableStateOf<ScannedDeviceInfo?>(null) }
+    val selectableModels = remember { bluetoothViewModel.selectableDeviceModels() }
 
     fun saveDevice(device: ScannedDeviceInfo, debug: Boolean = false) {
         scope.launch {
@@ -423,6 +427,17 @@ fun BluetoothScreen(
         }
 
 
+        deviceToIdentify?.let { device ->
+            ManualDeviceSelectionDialog(
+                models = selectableModels,
+                onSelect = { model ->
+                    saveDevice(device.copy(scaleId = model.id, manualScaleId = model.id))
+                    deviceToIdentify = null
+                },
+                onDismiss = { deviceToIdentify = null },
+            )
+        }
+
         if (showCompatibilityDialog) {
             CompatibilityAlertDialog(
                 onConfirm = {
@@ -480,6 +495,8 @@ fun BluetoothScreen(
                                 if (device.isSupported) {
                                     deviceToSave = device
                                     showCompatibilityDialog = true
+                                } else if (device.scaleId == null) {
+                                    deviceToIdentify = device
                                 } else {
                                     saveDevice(device)
                                 }
@@ -503,6 +520,40 @@ fun BluetoothScreen(
 }
 
 /* ---------- Reusable bits below -------------------------------------------------------------- */
+
+@Composable
+private fun ManualDeviceSelectionDialog(
+    models: List<DeviceSupport>,
+    onSelect: (DeviceSupport) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.manual_device_selection_title)) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                items(models, key = { it.id }) { model ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(model.displayName)
+                                if (model.availability == DeviceAvailability.RECOGNIZED_NOT_IMPLEMENTED) {
+                                    Text(
+                                        stringResource(R.string.manual_device_decoder_unavailable),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        },
+                        onClick = { onSelect(model) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel_button)) } },
+    )
+}
 
 @Composable
 private fun ScanButton(
@@ -680,6 +731,7 @@ fun DeviceCardItem(
     onSavePreferred: () -> Unit,
     onSaveDebug: () -> Unit
 ) {
+    val isUnavailableDecoder = deviceInfo.deviceAvailability == DeviceAvailability.RECOGNIZED_NOT_IMPLEMENTED
     val supportColor =
         if (deviceInfo.isSupported) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
@@ -734,13 +786,26 @@ fun DeviceCardItem(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (deviceInfo.isSupported)
-                            (deviceInfo.determinedHandlerDisplayName ?: stringResource(R.string.supported_label))
-                        else
-                            stringResource(R.string.not_supported_label),
+                        text = when {
+                            isUnavailableDecoder -> stringResource(
+                                R.string.recognized_decoder_unavailable_label,
+                                deviceInfo.determinedHandlerDisplayName ?: deviceInfo.name,
+                            )
+                            deviceInfo.isSupported ->
+                                deviceInfo.determinedHandlerDisplayName ?: stringResource(R.string.supported_label)
+                            else -> stringResource(R.string.not_supported_label)
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = supportColor
                     )
+                    if (deviceInfo.deviceCategory == DeviceCategory.BLOOD_GLUCOSE) {
+                        Text(
+                            text = stringResource(R.string.blood_glucose_device_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
             }
 

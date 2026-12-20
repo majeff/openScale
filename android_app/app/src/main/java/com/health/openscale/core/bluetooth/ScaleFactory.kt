@@ -36,8 +36,10 @@ import com.health.openscale.core.bluetooth.scales.ChipseaBleHandler
 import com.health.openscale.core.bluetooth.scales.CustomOpenScaleHandler
 import com.health.openscale.core.bluetooth.scales.DebugGattHandler
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.ESCS20MHandler
+import com.health.openscale.core.bluetooth.scales.SinocareGlucoseHandler
 import com.health.openscale.core.bluetooth.scales.ExcelvanCF36xHandler
 import com.health.openscale.core.bluetooth.scales.ExingtechY1Handler
 import com.health.openscale.core.bluetooth.scales.EufyC20Handler
@@ -177,6 +179,7 @@ class ScaleFactory @Inject constructor(
             ::SanitasSbf72Handler,
             ::StandardBeurerSanitasHandler,
             ::SoehnleHandler,
+            ::SinocareGlucoseHandler,
             ::SinocareHandler,
             ::SenssunHandler,
             ::RenphoHandler,
@@ -319,7 +322,11 @@ class ScaleFactory @Inject constructor(
         }
 
         val (handler, model) = session(scaleId, address) ?: run {
-            LogManager.w(TAG, "No handler for scale id '$scaleId'.")
+            LogManager.w(TAG, "No handler for device id '$scaleId'.")
+            return null
+        }
+        if (model.availability != DeviceAvailability.SUPPORTED) {
+            LogManager.i(TAG, "Device '${model.id}' is recognized but its protocol is not implemented.")
             return null
         }
         LogManager.i(TAG, "Handler '${handler.javaClass.simpleName}' for '${model.id}' with linkMode=${model.linkMode}.")
@@ -331,7 +338,7 @@ class ScaleFactory @Inject constructor(
      * configuration UI. No connection is needed: those screens only read and write settings.
      */
     fun handlerFor(scaleId: String?, address: String): ScaleDeviceHandler? =
-        session(scaleId, address)?.first
+        session(scaleId, address)?.takeIf { it.second.availability == DeviceAvailability.SUPPORTED }?.first
 
     private fun session(scaleId: String?, address: String): Pair<ScaleDeviceHandler, DeviceSupport>? {
         val index = handlers.indexOfFirst { handler -> handler.models.any { it.id == scaleId } }
@@ -368,7 +375,11 @@ class ScaleFactory @Inject constructor(
      */
     fun identify(device: ScannedDeviceInfo): DeviceSupport? = registry.identify(device)
 
+    fun resolve(device: ScannedDeviceInfo): DeviceSupport? = registry.resolve(device)
+
     fun model(scaleId: String): DeviceSupport? = registry.model(scaleId)
+
+    fun selectableModels(): List<DeviceSupport> = registry.selectableModels()
 }
 
 @Singleton
@@ -385,6 +396,12 @@ class ScaleRegistry @VisibleForTesting internal constructor(
 
     fun identify(device: ScannedDeviceInfo): DeviceSupport? =
         handlers.firstNotNullOfOrNull { it.supportFor(device) }
+
+    fun resolve(device: ScannedDeviceInfo): DeviceSupport? =
+        identify(device) ?: device.manualScaleId?.let(::model)
+
+    fun selectableModels(): List<DeviceSupport> = models.values
+        .sortedWith(compareBy<DeviceSupport> { it.displayName.substringBefore(' ') }.thenBy { it.displayName })
 
     /**
      * Returns the model with the given [scaleId], without any scan data. Null for an id no handler

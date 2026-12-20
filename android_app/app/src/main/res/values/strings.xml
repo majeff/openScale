@@ -389,6 +389,8 @@
     <string name="snackbar_bluetooth_retry_connection">Retrying connection to %1$s…</string>
     <string name="snackbar_bluetooth_error_check_settings">Bluetooth error. Please check settings.</string>
     <string name="snackbar_bluetooth_attempting_connection">Attempting to connect to %1$s…</string>
+    <string name="bluetooth_action_device_decoder_unavailable">%1$s is recognized, but its protocol decoder is not available yet.</string>
+    <string name="bluetooth_action_device_decoder_unavailable_desc">Selected device is recognized but cannot be connected yet: %1$s</string>
     <string name="snackbar_bluetooth_check_settings">Please check Bluetooth settings.</string>
     <string name="bluetooth_enable_for_scan">Please enable Bluetooth to start scanning.</string>
     <string name="bluetooth_permissions_required_for_scan">Bluetooth permissions are required for scanning.</string>
@@ -416,6 +418,10 @@
     <string name="not_supported_icon_desc">Unsupported device</string>
     <string name="supported_label">Supported</string>
     <string name="not_supported_label">Not Supported</string>
+    <string name="manual_device_selection_title">Select brand and model</string>
+    <string name="manual_device_decoder_unavailable">Recognized; protocol decoder not implemented</string>
+    <string name="recognized_decoder_unavailable_label">%1$s — recognized, decoder not yet available</string>
+    <string name="blood_glucose_device_label">Blood glucose device</string>
     <string name="rssi_format">%1$d dBm</string>
     <string name="menu_save_as_preferred">Save as preferred</string>
     <string name="menu_save_as_developer">Save as developer mode</string>
@@ -493,12 +499,14 @@
     <string name="bluetooth_connector_connection_failed">Connection to %1$s failed: %2$s</string>
     <string name="bluetooth_connector_device_error">Error with %1$s: %2$s</string>
     <string name="bluetooth_connector_device_not_supported">%1$s is not supported.</string>
-    <string name="bluetooth_connector_driver_not_found">Driver for %1$s not found or internal error.</string>
-    <string name="bluetooth_connector_scale_not_recognized">%1$s is no longer recognized after an update. Please search for the scale again in the Bluetooth settings.</string>
+    <string name="bluetooth_connector_driver_not_found">No driver is available for %1$s.</string>
+    <string name="bluetooth_connector_recognized_decoder_unavailable">%1$s is recognized, but its Bluetooth protocol decoder is not implemented yet. No measurement was sent to a body-scale handler.</string>
+    <string name="bluetooth_connector_scale_not_recognized">%1$s is no longer recognized after an update. Please search for the device again in the Bluetooth settings.</string>
     <string name="bluetooth_connector_measurement_user_missing">Measurement from %1$s cannot be assigned to a user.</string>
     <string name="bluetooth_connector_measurement_types_not_loaded">Error: Measurement types not loaded.</string>
     <string name="bluetooth_connector_measurement_no_values">No valid measurement values received from %1$s.</string>
     <string name="bluetooth_connector_measurement_saved">Measurement (%1$.1f kg) from %2$s saved.</string>
+    <string name="bluetooth_connector_clinical_measurement_saved">Clinical measurement from %1$s saved.</string>
     <string name="bluetooth_connector_measurement_save_error">Error saving measurement from %1$s.</string>
     <string name="bluetooth_connector_device_message">%1$s: %2$s</string>
     <string name="bluetooth_connector_listening_for_device">Listening for %1$s…</string>

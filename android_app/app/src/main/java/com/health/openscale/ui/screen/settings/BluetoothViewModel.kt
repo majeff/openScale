@@ -147,6 +147,8 @@ class BluetoothViewModel @Inject constructor(
     suspend fun saveDeviceForDebug(device: ScannedDeviceInfo) = bt.saveForDebug(device)
     fun selectSavedDevice(address: String) = bt.selectSavedDevice(address)
 
+    fun selectableDeviceModels() = bt.selectableDeviceModels()
+
     fun removeSavedDevice() { bt.removeSavedDevice() }
 
     fun setSavedTuning(profile: TuningProfile) = bt.setSavedTuning(profile)

@@ -93,9 +93,12 @@ class DebugGattHandler : ScaleDeviceHandler() {
         // Battery Level
         readSafe(uuid16(0x180F), uuid16(0x2A19))
 
-        // Subscribe to common measurement characteristics if present
-        setNotifySafe(uuid16(0x181D), uuid16(0x2A9D)) // Weight Scale -> Weight Measurement
-        setNotifySafe(uuid16(0x181B), uuid16(0x2A9C)) // Body Comp   -> Body Composition Measurement
+        // Subscribe to common standard clinical and body measurement characteristics.
+        setNotifySafe(uuid16(0x181D), uuid16(0x2A9D))
+        setNotifySafe(uuid16(0x181B), uuid16(0x2A9C))
+        setNotifySafe(uuid16(0x1808), uuid16(0x2A18))
+        setNotifySafe(uuid16(0x1808), uuid16(0x2A34))
+        setNotifySafe(uuid16(0x1808), uuid16(0x2A52))
 
         logD("Debug handler armed. Incoming NOTIFY frames will be logged; no data is stored.")
     }
@@ -107,9 +110,8 @@ class DebugGattHandler : ScaleDeviceHandler() {
      * - ASCII preview (non-printables as '?')
      */
     override fun onNotification(characteristic: UUID, data: ByteArray, user: ScaleUser) {
-        val hex = data.toHexPreview(64)
-        val ascii = data.toAsciiPreview(64)
-        logD("NOTIFY chr=${prettyUuid(characteristic)}  $hex  ascii=$ascii")
+        val hex = data.joinToString(separator = "") { "%02X".format(it) }
+        logD("NOTIFY chr=${prettyUuid(characteristic)} len=${data.size} hex=$hex")
     }
 
     // ---------------------------------------------------------------------------------------------

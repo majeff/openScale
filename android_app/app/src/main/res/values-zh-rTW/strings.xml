@@ -311,6 +311,8 @@
   <string name="snackbar_bluetooth_retry_connection">正在重新嘗試連線至 %1$s…</string>
   <string name="snackbar_bluetooth_error_check_settings">藍牙發生錯誤，請檢查設定。</string>
   <string name="snackbar_bluetooth_attempting_connection">正在嘗試連線至 %1$s…</string>
+  <string name="bluetooth_action_device_decoder_unavailable">已辨識 %1$s，但目前尚無其協定解碼器。</string>
+  <string name="bluetooth_action_device_decoder_unavailable_desc">目前選取的裝置已辨識，但尚無法連線：%1$s</string>
   <string name="snackbar_bluetooth_check_settings">請檢查藍牙設定。</string>
   <string name="bluetooth_enable_for_scan">請啟用藍牙以開始掃描。</string>
   <string name="bluetooth_permissions_required_for_scan">掃描需要藍牙權限。</string>
@@ -338,6 +340,10 @@
   <string name="not_supported_icon_desc">不支援的裝置</string>
   <string name="supported_label">支援</string>
   <string name="not_supported_label">不支援</string>
+  <string name="manual_device_selection_title">選擇廠牌與型號</string>
+  <string name="manual_device_decoder_unavailable">已辨識；協定解碼器尚未實作</string>
+  <string name="recognized_decoder_unavailable_label">%1$s — 已辨識，解碼器尚未實作</string>
+  <string name="blood_glucose_device_label">血糖裝置</string>
   <string name="rssi_format">%1$d dBm</string>
   <string name="menu_save_as_preferred">儲存為偏好裝置</string>
   <string name="menu_save_as_developer">以開發人員模式儲存</string>
@@ -392,11 +398,14 @@
   <string name="bluetooth_connector_connection_failed">無法連線至 %1$s：%2$s</string>
   <string name="bluetooth_connector_device_error">%1$s 發生錯誤：%2$s</string>
   <string name="bluetooth_connector_device_not_supported">不支援 %1$s。</string>
-  <string name="bluetooth_connector_driver_not_found">找不到 %1$s 的驅動程式，或發生內部錯誤。</string>
+  <string name="bluetooth_connector_driver_not_found">沒有可用於 %1$s 的驅動程式。</string>
+  <string name="bluetooth_connector_recognized_decoder_unavailable">已辨識 %1$s，但藍牙協定解碼器尚未實作。量測資料未交由體脂機處理器處理。</string>
+  <string name="bluetooth_connector_scale_not_recognized">更新後無法辨識 %1$s。請到藍牙設定重新搜尋此裝置。</string>
   <string name="bluetooth_connector_measurement_user_missing">無法將來自 %1$s 的測量紀錄指派給使用者。</string>
   <string name="bluetooth_connector_measurement_types_not_loaded">錯誤：尚未載入測量類型。</string>
   <string name="bluetooth_connector_measurement_no_values">未從 %1$s 收到有效的測量值。</string>
   <string name="bluetooth_connector_measurement_saved">已儲存來自 %2$s 的測量紀錄（%1$.1f 公斤）。</string>
+  <string name="bluetooth_connector_clinical_measurement_saved">已儲存來自 %1$s 的臨床量測紀錄。</string>
   <string name="bluetooth_connector_measurement_save_error">儲存來自 %1$s 的測量紀錄時發生錯誤。</string>
   <string name="bluetooth_connector_device_message">%1$s：%2$s</string>
   <string name="bluetooth_connector_listening_for_device">正在等待 %1$s…</string>

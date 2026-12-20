@@ -47,6 +47,7 @@ internal object SavedBluetoothDeviceCodec {
                 put("manufacturerData", manufacturer)
                 put("serviceData", service)
                 put("scaleId", device.scaleId ?: JSONObject.NULL)
+                put("manualScaleId", device.manualScaleId ?: JSONObject.NULL)
                 put("developerMode", saved.developerMode)
                 put("tuningProfile", saved.tuningProfile ?: JSONObject.NULL)
             })
@@ -82,7 +83,8 @@ internal object SavedBluetoothDeviceCodec {
                     serviceUuids = uuids,
                     manufacturerData = if (manufacturer.size() == 0) null else manufacturer,
                     serviceData = service,
-                    scaleId = if (value.isNull("scaleId")) null else value.getString("scaleId")
+                    scaleId = if (value.isNull("scaleId")) null else value.getString("scaleId"),
+                    manualScaleId = if (value.opt("manualScaleId") == null || value.isNull("manualScaleId")) null else value.getString("manualScaleId")
                 ),
                 developerMode = value.getBoolean("developerMode"),
                 tuningProfile = if (value.isNull("tuningProfile")) null else value.getString("tuningProfile")
