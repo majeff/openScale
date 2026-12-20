@@ -148,15 +148,23 @@ open class BodecoderHandler : ScaleDeviceHandler() {
                     }
                 }
                 packet.status == STATUS_RESULT -> processResult(packet, user)
+                isPortable() && packet.status == STATUS_RESULT_PENDING -> {
+                    logD("BIA result pending; keeping the BIA session open")
+                    armTimeout(60_000, "BIA result")
+                }
                 isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
                 else -> fail("BIA start", packet.status)
             }
 
-            Step.RESULT -> if (packet.status == STATUS_RESULT) {
-                processResult(packet, user)
-            } else if (isPortable() && isWeightStatus(packet.status)) {
-                logIntermediate(packet)
-            } else fail("result", packet.status)
+            Step.RESULT -> when {
+                packet.status == STATUS_RESULT -> processResult(packet, user)
+                isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
+                isPortable() && packet.status == STATUS_RESULT_PENDING -> {
+                    logD("BIA result pending; keeping the result window open")
+                    armTimeout(60_000, "BIA result")
+                }
+                else -> fail("result", packet.status)
+            }
 
             Step.IDLE -> Unit
         }
@@ -293,6 +301,7 @@ open class BodecoderHandler : ScaleDeviceHandler() {
         private const val STATUS_WEIGHT_FINAL = 0x13
         private const val STATUS_RESULT = 0x14
         private const val STATUS_BIA_STARTED = 0x16
+        private const val STATUS_RESULT_PENDING = 0x02
 
         private val CAPABILITIES = setOf(
             DeviceCapability.BODY_COMPOSITION,

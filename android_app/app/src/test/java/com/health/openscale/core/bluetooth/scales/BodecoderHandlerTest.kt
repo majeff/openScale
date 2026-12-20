@@ -131,6 +131,7 @@ class BodecoderHandlerTest {
         handler.notification(transport.characteristic, response(0x10, byteArrayOf(0x0E, 0x10)), user)
         assertThat(transport.payloads.count { it.size == 5 && it[3] == 0x05.toByte() }).isEqualTo(1)
         handler.notification(transport.characteristic, response(0x16, byteArrayOf()), user)
+        handler.notification(transport.characteristic, response(0x02, byteArrayOf()), user)
         val result = response(0x14, hex("FF FF 45 FF 01 33 06 AE FF FF FF FF FF FF 01 14 02 23 01 2A 00 8E 00 FA 05 EC 00 1D 02 DD 00 00 00 00 02 4E FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF 03 E8 03 EB 03 E8"))
         val corrupt = result.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
         handler.notification(transport.characteristic, corrupt, user)
