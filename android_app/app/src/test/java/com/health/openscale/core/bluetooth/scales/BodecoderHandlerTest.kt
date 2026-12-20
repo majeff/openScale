@@ -10,10 +10,14 @@
 package com.health.openscale.core.bluetooth.scales
 
 import com.google.common.truth.Truth.assertThat
+import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.bluetooth.data.ScaleUser
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.service.ScannedDeviceInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Test
+import java.util.UUID
 
 class BodecoderHandlerTest {
     @Test
@@ -111,6 +115,28 @@ class BodecoderHandlerTest {
         assertThat(result.boneKg).isEqualTo(2.8f)
     }
 
+    @Test
+    fun `SE208 publishes result despite intermediate status and bad checksum frame`() {
+        val user = ScaleUser(id = 7, bodyHeight = 170f, gender = GenderType.MALE)
+        val callbacks = CapturingCallbacks()
+        val transport = CapturingTransport()
+        val handler = TestHandler()
+        handler.select(BodecoderHandler.SE208_SUPPORT)
+        handler.attach(transport, callbacks, InMemorySettings(), FixedDataProvider(user), CoroutineScope(Dispatchers.Unconfined))
+        handler.connected(user)
+        handler.notification(transport.characteristic, response(0x01, byteArrayOf(1)), user)
+
+        handler.notification(transport.characteristic, response(0x10, byteArrayOf(0x0E, 0x10)), user)
+        val result = response(0x14, hex("FF FF 45 FF 01 33 06 AE FF FF FF FF FF FF 01 14 02 23 01 2A 00 8E 00 FA 05 EC 00 1D 02 DD 00 00 00 00 02 4E FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF 03 E8 03 EB 03 E8"))
+        val corrupt = result.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
+        handler.notification(transport.characteristic, corrupt, user)
+        assertThat(callbacks.published).isEmpty()
+        handler.notification(transport.characteristic, result, user)
+
+        assertThat(callbacks.published).hasSize(1)
+        assertThat(callbacks.published.single()[com.health.openscale.core.data.MeasurementType.WEIGHT]!!.value).isEqualTo(73.3f)
+    }
+
     private fun device(name: String) = ScannedDeviceInfo(
         name = name,
         address = "00:00:00:00:00:00",
@@ -118,6 +144,41 @@ class BodecoderHandlerTest {
         serviceUuids = emptyList(),
         manufacturerData = null,
     )
+
+    private class TestHandler : BodecoderHandler() {
+        fun connected(user: ScaleUser) = super.onConnected(user)
+        fun notification(characteristic: UUID, data: ByteArray, user: ScaleUser) =
+            super.onNotification(characteristic, data, user)
+    }
+
+    private class CapturingCallbacks : ScaleDeviceHandler.Callbacks {
+        val published = mutableListOf<ScaleMeasurement>()
+        override fun onPublish(measurement: ScaleMeasurement) { published += measurement.snapshot() }
+        override fun resolveString(resId: Int, vararg args: Any): String = "res:$resId"
+    }
+
+    private class CapturingTransport : ScaleDeviceHandler.Transport {
+        val characteristic = UUID.fromString("0000ffb2-0000-1000-8000-00805f9b34fb")
+        override fun setNotifyOn(service: UUID, characteristic: UUID) = Unit
+        override fun write(service: UUID, characteristic: UUID, payload: ByteArray, withResponse: Boolean) = Unit
+        override fun read(service: UUID, characteristic: UUID) = Unit
+        override fun disconnect() = Unit
+        override fun hasCharacteristic(service: UUID, characteristic: UUID): Boolean = true
+    }
+
+    private class InMemorySettings : ScaleDeviceHandler.DriverSettings {
+        override fun getInt(key: String, default: Int): Int = default
+        override fun putInt(key: String, value: Int) = Unit
+        override fun getString(key: String, default: String?): String? = default
+        override fun putString(key: String, value: String) = Unit
+        override fun remove(key: String) = Unit
+    }
+
+    private class FixedDataProvider(private val user: ScaleUser) : ScaleDeviceHandler.DataProvider {
+        override fun currentUser(): ScaleUser = user
+        override fun usersForDevice(): List<ScaleUser> = listOf(user)
+        override fun lastMeasurementFor(userId: Int): ScaleMeasurement? = null
+    }
 
     private fun response(status: Int, rely: ByteArray): ByteArray {
         val frame = ByteArray(rely.size + 5)

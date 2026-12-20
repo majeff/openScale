@@ -24,7 +24,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class BodecoderHandler : ScaleDeviceHandler() {
+open class BodecoderHandler : ScaleDeviceHandler() {
     internal enum class Model { CHL818, PORTABLE }
 
     private val service = uuid16(0xFFB0)
@@ -69,12 +69,24 @@ class BodecoderHandler : ScaleDeviceHandler() {
 
     private fun process(packet: BodecoderProtocol.Packet, user: ScaleUser) {
         logD("Bodecoder packet status=0x%02X rely=%d checksum=%s".format(packet.status, packet.rely.size, packet.sumOk))
+        if (!packet.sumOk) {
+            logE("Bodecoder checksum failed for status 0x%02X; keeping the active session".format(packet.status))
+            return
+        }
+        if (step != Step.IDLE && isPortable() && packet.status == STATUS_RESULT) {
+            processResult(packet, user)
+            return
+        }
         when (step) {
-            Step.DEVICE_INFO -> if (packet.status == STATUS_OK) {
-                step = Step.PROFILE
-                send(BodecoderProtocol.bodyProfile(user, portable = isPortable()), "profile")
-                armTimeout(35_000, "profile")
-            } else fail("device info", packet.status)
+            Step.DEVICE_INFO -> when {
+                packet.status == STATUS_OK -> {
+                    step = Step.PROFILE
+                    send(BodecoderProtocol.bodyProfile(user, portable = isPortable()), "profile")
+                    armTimeout(35_000, "profile")
+                }
+                isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
+                else -> fail("device info", packet.status)
+            }
 
             Step.PROFILE -> when {
                 packet.status == STATUS_OK -> {
@@ -234,6 +246,7 @@ class BodecoderHandler : ScaleDeviceHandler() {
                 if (isPortable()) send(BodecoderProtocol.testingExit(), "measurement exit")
                 else sendModificationTime()
                 step = Step.IDLE
+                requestDisconnect()
             }
         }
     }
@@ -244,6 +257,10 @@ class BodecoderHandler : ScaleDeviceHandler() {
         cancelTimers()
         if (isPortable()) send(BodecoderProtocol.testingExit(), "measurement exit")
         else sendModificationTime()
+        scope.launch {
+            delay(300)
+            requestDisconnect()
+        }
     }
 
     private fun resetSession() {
