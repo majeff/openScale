@@ -33,6 +33,7 @@ import com.health.openscale.core.bluetooth.scales.ChipseaBleHandler
 import com.health.openscale.core.bluetooth.scales.CustomOpenScaleHandler
 import com.health.openscale.core.bluetooth.scales.DeviceCapability
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.EEBBLHandler
@@ -431,11 +432,11 @@ object ScaleCatalog {
         val implemented: Set<DeviceCapability>,
     )
 
-    /** Every model of every registered handler. */
+    /** Every implemented model of every registered handler. */
     fun rows(): List<Row> =
         ScaleFactory.createHandlers()
             .flatMap { handler ->
-                handler.models.map { model ->
+                handler.models.filter { it.availability == DeviceAvailability.SUPPORTED }.map { model ->
                     Row(
                         id = model.id,
                         displayName = model.displayName,

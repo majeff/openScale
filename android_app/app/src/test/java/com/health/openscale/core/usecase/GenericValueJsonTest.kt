@@ -22,6 +22,8 @@ import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
+import org.json.JSONArray
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -97,6 +99,51 @@ class GenericValueJsonTest {
         assertThat(parsed[fatPercent.id]).isWithin(EPS).of(18.4f)
         assertThat(parsed[waistInch.id]).isWithin(EPS).of(36.0f)
         assertThat(parsed[chestCustomCm.id]).isWithin(EPS).of(42.3f)
+    }
+
+    @Test
+    fun clinicalUnitsRoundTripThroughCanonicalValues() {
+        val glucose = MeasurementType(id = 100, identity = MeasurementType.BLOOD_GLUCOSE.identity, unit = UnitType.GLUCOSE_MMOL_L)
+        val uricAcid = MeasurementType(id = 101, identity = MeasurementType.URIC_ACID.identity, unit = UnitType.URIC_ACID_UMOL_L)
+        val types = listOf(glucose, uricAcid)
+        val json = GenericValueJson.build(listOf(value(glucose.id, 5f), value(uricAcid.id, 356.88f)), types.associateBy { it.id })
+        val parsed = GenericValueJson.parse(json, types).associate { it.first.id to it.second.floatValue }
+
+        val entries = JSONArray(json)
+        assertThat(entries.getJSONObject(0).getString("unit")).isEqualTo("mg/dL")
+        assertThat(entries.getJSONObject(0).getDouble("value")).isWithin(0.001).of(90.07795)
+        assertThat(entries.getJSONObject(1).getString("unit")).isEqualTo("mg/dL")
+        assertThat(entries.getJSONObject(1).getDouble("value")).isWithin(0.001).of(6.0)
+        assertThat(parsed[glucose.id]).isWithin(EPS).of(5f)
+        assertThat(parsed[uricAcid.id]).isWithin(EPS).of(356.88f)
+    }
+
+    @Test
+    fun glucoseMealContextRoundTripsWithoutInterpretingUnknownValues() {
+        val meal = MeasurementType(
+            id = 102, identity = MeasurementType.GLUCOSE_MEAL_CONTEXT.identity,
+            inputType = InputFieldType.TEXT, unit = UnitType.NONE,
+        )
+        for (text in listOf("before_meal", "future_value")) {
+            val json = GenericValueJson.build(listOf(value(meal.id, text = text)), mapOf(meal.id to meal))
+            val parsed = GenericValueJson.parse(json, listOf(meal)).single().second
+            assertThat(parsed.textValue).isEqualTo(text)
+        }
+    }
+
+    @Test
+    fun bloodPressurePairRoundTripsInMillimetersOfMercury() {
+        val systolic = MeasurementType(id = 100, identity = MeasurementType.SYSTOLIC_PRESSURE.identity, unit = UnitType.MMHG)
+        val diastolic = MeasurementType(id = 101, identity = MeasurementType.DIASTOLIC_PRESSURE.identity, unit = UnitType.MMHG)
+        val types = listOf(systolic, diastolic)
+        val json = GenericValueJson.build(listOf(value(systolic.id, 120f), value(diastolic.id, 80f)), types.associateBy { it.id })
+        val entries = JSONArray(json)
+        val parsed = GenericValueJson.parse(json, types).associate { it.first.id to it.second.floatValue }
+
+        assertThat(entries.getJSONObject(0).getString("unit")).isEqualTo("mm[Hg]")
+        assertThat(entries.getJSONObject(1).getString("unit")).isEqualTo("mm[Hg]")
+        assertThat(parsed[systolic.id]).isWithin(EPS).of(120f)
+        assertThat(parsed[diastolic.id]).isWithin(EPS).of(80f)
     }
 
     @Test
@@ -207,5 +254,15 @@ class GenericValueJsonTest {
 
         assertThat(json).doesNotContain(photo.identity)
         assertThat(GenericValueJson.parse(json, allTypes + photo).map { it.first.id }).containsExactly(weightKg.id)
+    }
+
+    @Test
+    fun build_rejectsMissingTypesAndDuplicateIdentities() {
+        assertThrows(IllegalArgumentException::class.java) {
+            GenericValueJson.build(listOf(value(weightKg.id, 70f), value(9999, 10f)), typesById)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GenericValueJson.build(listOf(value(weightKg.id, 70f), value(weightKg.id, 71f)), typesById)
+        }
     }
 }

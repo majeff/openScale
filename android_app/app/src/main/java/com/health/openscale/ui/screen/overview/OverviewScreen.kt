@@ -64,6 +64,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +79,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.GlucoseMealContext
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.ui.screen.dialog.highlightTags
@@ -165,6 +168,7 @@ fun OverviewScreen(
     // period only — no chart, no aggregation toggle, no goals section.
     drillDownStartMillis: Long? = null,
     drillDownEndMillis: Long? = null,
+    drillDownCategory: String? = null,
 ) {
     val isDrillDown = drillDownStartMillis != null && drillDownEndMillis != null
     val useSideBySide = currentWindowAdaptiveInfoV2().windowSizeClass
@@ -176,6 +180,13 @@ fun OverviewScreen(
     val listState  = rememberLazyListState()
     val scope      = rememberCoroutineScope()
     var highlightedMeasurementId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedCategory by rememberSaveable {
+        mutableStateOf(MeasurementOverviewCategory.fromRoute(drillDownCategory))
+    }
+    val chartSelectionContext = selectedCategory.chartSelectionContext(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT)
+    val chartTypeFilter: (MeasurementType) -> Boolean = remember(selectedCategory) {
+        { selectedCategory.includes(it) }
+    }
 
     // ── Splitter ──────────────────────────────────────────────────────────────
     val splitterWeight by remember(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT, sharedViewModel) {
@@ -202,12 +213,20 @@ fun OverviewScreen(
     // ── Data ──────────────────────────────────────────────────────────────────
     // Normal mode: screenFlow — cached, reacts to user/time-range/aggregation changes.
     // Drill-down mode: drillDownFlow — uncached, fixed window, always AggregationLevel.NONE.
-    val overviewState by if (isDrillDown) {
-        sharedViewModel.drillDownFlow(drillDownStartMillis, drillDownEndMillis)
-            .collectAsStateWithLifecycle(initialValue = SharedViewModel.UiState.Loading)
+    val overviewFlow = if (isDrillDown) {
+        sharedViewModel.drillDownFlow(
+            drillDownStartMillis,
+            drillDownEndMillis - 1,
+            measurementCategory = selectedCategory.name.takeUnless { selectedCategory == MeasurementOverviewCategory.ALL },
+        )
     } else {
-        sharedViewModel.screenFlow(SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT)
-            .collectAsStateWithLifecycle(initialValue = SharedViewModel.UiState.Loading)
+        sharedViewModel.screenFlow(
+            SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
+            measurementCategory = selectedCategory.name.takeUnless { selectedCategory == MeasurementOverviewCategory.ALL },
+        )
+    }
+    val overviewState by key(overviewFlow) {
+        overviewFlow.collectAsStateWithLifecycle()
     }
 
     // Flat list of AggregatedMeasurement for the current state
@@ -217,7 +236,6 @@ fun OverviewScreen(
             else -> emptyList()
         }
     }
-
     val itemIds = remember(aggregatedItems) {
         aggregatedItems.map { it.enriched.measurementWithValues.measurement.id }
     }
@@ -268,6 +286,9 @@ fun OverviewScreen(
     // MeasurementType lookup map — avoids O(t) linear scan per goal chip.
     val typeById: Map<Int, MeasurementType> = remember(allMeasurementTypes) {
         allMeasurementTypes.associateBy { it.id }
+    }
+    val visibleUserGoals = remember(userGoals, typeById, selectedCategory) {
+        userGoals.filter { goal -> typeById[goal.measurementTypeId]?.let(selectedCategory::includes) == true }
     }
 
     // Goal reference: the MeasurementWithValues the goal chips compare against.
@@ -371,6 +392,20 @@ fun OverviewScreen(
 
         selectedUserId != null && overviewState !is SharedViewModel.UiState.Loading -> {
             Column(modifier = Modifier.fillMaxSize()) {
+                if (overviewState is SharedViewModel.UiState.Success) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(MeasurementOverviewCategory.entries) { category ->
+                            FilterChip(
+                                selected = selectedCategory == category,
+                                onClick = { selectedCategory = category },
+                                label = { Text(stringResource(category.title)) },
+                            )
+                        }
+                    }
+                }
                 when (val state = overviewState) {
                     is SharedViewModel.UiState.Success -> {
 
@@ -379,10 +414,15 @@ fun OverviewScreen(
                                 Modifier.weight(1f).fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                NoMeasurementsCard(
-                                    navController  = navController,
-                                    selectedUserId = selectedUserId,
-                                )
+                                if (selectedCategory == MeasurementOverviewCategory.ALL) {
+                                    NoMeasurementsCard(navController = navController, selectedUserId = selectedUserId)
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.measurement_category_empty),
+                                        modifier = Modifier.padding(16.dp),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
                             }
                         } else {
                             // Scroll to top when the newest item changes
@@ -403,6 +443,10 @@ fun OverviewScreen(
                                     showFilterControls = true,
                                     // Side by side, the filter row spans the full width above chart and list.
                                     showTypeFilterRow = !useSideBySide,
+                                    typeSelectionContextName = chartSelectionContext,
+                                    typeFilter = chartTypeFilter,
+                                    defaultTypeKeys = selectedCategory.defaultChartKeys,
+                                    measurementCategory = selectedCategory.name.takeUnless { selectedCategory == MeasurementOverviewCategory.ALL },
                                     modifier          = chartModifier,
                                     showYAxis         = false,
                                     onPointSelected   = { selectedTs ->
@@ -446,7 +490,7 @@ fun OverviewScreen(
                                 )
                             }
                             val goalsSection: @Composable () -> Unit = {
-                                if (userGoals.isNotEmpty()) {
+                                if (visibleUserGoals.isNotEmpty()) {
                                     Column {
                                         Row(
                                             modifier = Modifier
@@ -470,9 +514,9 @@ fun OverviewScreen(
                                                         text  = stringResource(R.string.my_goals_label),
                                                         style = MaterialTheme.typography.titleMedium,
                                                     )
-                                                    if (!isGoalsSectionExpanded && userGoals.isNotEmpty()) {
+                                                    if (!isGoalsSectionExpanded && visibleUserGoals.isNotEmpty()) {
                                                         Text(
-                                                            text  = " (${userGoals.size})",
+                                                            text  = " (${visibleUserGoals.size})",
                                                             style = MaterialTheme.typography.titleMedium,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         )
@@ -496,7 +540,7 @@ fun OverviewScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
                                                     items(
-                                                        userGoals,
+                                                        visibleUserGoals,
                                                         key = { goal -> "${goal.userId}_${goal.measurementTypeId}" },
                                                     ) { goal ->
                                                         // Local copy: currentSelectedUser comes from a separate
@@ -600,17 +644,17 @@ fun OverviewScreen(
                                             MeasurementCard(
                                                 sharedViewModel            = sharedViewModel,
                                                 measurementWithValues      = enrichedItem.measurementWithValues,
-                                                processedValuesForDisplay  = enrichedItem.valuesWithTrend,
+                                                processedValuesForDisplay  = enrichedItem.valuesWithTrend.filter { selectedCategory.includes(it.currentValue.type) },
                                                 userEvaluationContext      = userEvalContext,
                                                 onClick = {
                                                     currentSelectedAggregatedTs = ts
                                                     sharedViewModel.setLastDrillDownPeriodStart(periodStart)
-                                                    navController.navigate(Routes.overviewDrillDown(periodStart, periodEnd))
+                                                    navController.navigate(Routes.overviewDrillDown(periodStart, periodEnd, selectedCategory.name))
                                                 },
                                                 onEdit                     = {
                                                     currentSelectedAggregatedTs = ts
                                                     navController.navigate(
-                                                        Routes.overviewDrillDown(periodStart, periodEnd)
+                                                        Routes.overviewDrillDown(periodStart, periodEnd, selectedCategory.name)
                                                     )
                                                 },
                                                 onDelete                   = null,
@@ -626,7 +670,7 @@ fun OverviewScreen(
                                             MeasurementCard(
                                                 sharedViewModel           = sharedViewModel,
                                                 measurementWithValues     = enrichedItem.measurementWithValues,
-                                                processedValuesForDisplay = enrichedItem.valuesWithTrend,
+                                                processedValuesForDisplay = enrichedItem.valuesWithTrend.filter { selectedCategory.includes(it.currentValue.type) },
                                                 userEvaluationContext     = userEvalContext,
                                                 onClick                   = {
                                                     currentSelectedMeasurementId =
@@ -657,6 +701,9 @@ fun OverviewScreen(
                                     sharedViewModel    = sharedViewModel,
                                     screenContextName  = SettingsPreferenceKeys.OVERVIEW_SCREEN_CONTEXT,
                                     showFilterControls = true,
+                                    typeSelectionContextName = chartSelectionContext,
+                                    typeFilter = chartTypeFilter,
+                                    defaultTypeKeys = selectedCategory.defaultChartKeys,
                                 )
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
                                     chartContent(Modifier.weight(0.6f).fillMaxHeight())
@@ -1034,7 +1081,11 @@ fun MeasurementValueRow(
     val displayValue = when (type.inputType) {
         InputFieldType.FLOAT -> originalValue.floatValue?.let { LocaleUtils.formatValueForDisplay(it.toString(), type.unit) }
         InputFieldType.INT   -> originalValue.intValue?.let { LocaleUtils.formatValueForDisplay(it.toString(), type.unit) }
-        InputFieldType.TEXT  -> originalValue.textValue
+        InputFieldType.TEXT  -> originalValue.textValue?.let {
+            if (type.key == MeasurementType.GLUCOSE_MEAL_CONTEXT)
+                GlucoseMealContext.display(context, it)
+            else it
+        }
         InputFieldType.DATE  -> originalValue.dateValue?.let { DateFormat.getDateInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
         InputFieldType.TIME  -> originalValue.dateValue?.let { DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(it)) }
         InputFieldType.USER, InputFieldType.IMAGE, InputFieldType.SOURCE -> null

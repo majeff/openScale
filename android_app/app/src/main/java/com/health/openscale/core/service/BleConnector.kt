@@ -22,6 +22,7 @@ import com.health.openscale.R
 import com.health.openscale.core.bluetooth.BluetoothEvent
 import com.health.openscale.core.bluetooth.ScaleCommunicator
 import com.health.openscale.core.bluetooth.ScaleFactory
+import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.data.ScaleMeasurement
 import com.health.openscale.core.data.ConnectionStatus
 import com.health.openscale.core.data.Measurement
@@ -69,9 +70,31 @@ class BleConnector(
     private val getCurrentUserId: () -> Int?,
     ) : AutoCloseable {
 
-    private companion object {
+    internal companion object {
         const val TAG = "BleConnector"
         const val DISCONNECT_TIMEOUT_MS = 3000L // Timeout for forceful disconnect if no event received.
+
+        data class CommunicatorFailure(val modelName: String, val message: String, val messageResId: Int)
+
+        fun unavailableCommunicatorFailure(
+            model: DeviceSupport?,
+            device: ScannedDeviceInfo,
+        ): CommunicatorFailure {
+            val modelName = model?.displayName ?: device.name.ifEmpty { device.address }
+            return if (model != null) {
+                CommunicatorFailure(
+                    modelName,
+                    "Protocol decoder for $modelName is not implemented yet.",
+                    R.string.bluetooth_connector_recognized_decoder_unavailable,
+                )
+            } else {
+                CommunicatorFailure(
+                    modelName,
+                    "Device $modelName is not recognized as a supported Bluetooth device.",
+                    R.string.bluetooth_connector_scale_not_recognized,
+                )
+            }
+        }
     }
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(replay = 0, extraBufferCapacity = 1)
@@ -101,6 +124,7 @@ class BleConnector(
 
     private val savedBurstSignal = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 64)
     private val pendingSavedCount = AtomicInteger(0)
+    @Volatile private var lastSavedMessageResId: Int = R.string.bluetooth_connector_measurement_saved
     @Volatile private var lastSavedArgs: List<Any> = emptyList()
 
     init {
@@ -114,7 +138,7 @@ class BleConnector(
                     if (count == 1) {
                         _snackbarEvents.emit(
                             SnackbarEvent(
-                                messageResId = R.string.bluetooth_connector_measurement_saved,
+                                messageResId = lastSavedMessageResId,
                                 messageFormatArgs = lastSavedArgs
                             )
                         )
@@ -141,7 +165,7 @@ class BleConnector(
      * @param deviceInfo Information about the scanned device to connect to.
      */
     @SuppressLint("MissingPermission") // Permissions are expected to be checked by the caller.
-    fun connectToDevice(deviceInfo: ScannedDeviceInfo) {
+    fun connectToDevice(deviceInfo: ScannedDeviceInfo): Job =
         scope.launch {
             val deviceDisplayName = deviceInfo.name
             LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
@@ -157,13 +181,13 @@ class BleConnector(
             activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
 
             if (activeCommunicator == null) {
-                LogManager.e(TAG, "ScaleFactory could NOT create a communicator for $deviceDisplayName (scale id '${deviceInfo.scaleId}'). Connection ABORTED.")
-                _connectionError.value = "Driver for $deviceDisplayName not found or internal error."
+                val failure = unavailableCommunicatorFailure(scaleFactory.resolve(deviceInfo), deviceInfo)
+                val modelName = failure.modelName
+                val message = failure.message
+                LogManager.w(TAG, "No communicator for $modelName (device id '${deviceInfo.scaleId}'). Connection aborted: $message")
+                _connectionError.value = message
                 _snackbarEvents.tryEmit(
-                    SnackbarEvent(
-                        messageResId = R.string.bluetooth_connector_scale_not_recognized,
-                        messageFormatArgs = listOf(deviceDisplayName.ifEmpty { deviceInfo.address })
-                    )
+                    SnackbarEvent(messageResId = failure.messageResId, messageFormatArgs = listOf(modelName))
                 )
                 _connectionStatus.value = ConnectionStatus.FAILED
                 _connectedDeviceAddress.value = null
@@ -175,7 +199,6 @@ class BleConnector(
             observeActiveCommunicatorEvents(deviceInfo)
             activeCommunicator?.connect(deviceInfo.address)
         }
-    }
 
     /**
      * Observes connection status and events from the [activeCommunicator].
@@ -335,7 +358,7 @@ class BleConnector(
             }
 
             is BluetoothEvent.MeasurementReceived -> {
-                LogManager.i(TAG, "Event: Measurement received from $deviceDisplayName: Weight ${event.measurement[MeasurementType.WEIGHT]}")
+                LogManager.i(TAG, "Event: Measurement received from $deviceDisplayName: ${event.measurement.values.keys.joinToString { it.identity }}")
                 saveMeasurementFromEvent(event.measurement, deviceDisplayName, deviceInfo.scaleId)
             }
 
@@ -490,7 +513,14 @@ class BleConnector(
                 if (measurementFacade.saveMeasurementFromBleDevice(newDbMeasurement, values)) {
                     LogManager.i(TAG, "Measurement from $deviceName for User $currentAppUserId saved. Values: ${values.size}")
                     pendingSavedCount.incrementAndGet()
-                    lastSavedArgs = listOf(measurementData[MeasurementType.WEIGHT]?.value ?: 0f, deviceName)
+                    val weight = measurementData[MeasurementType.WEIGHT]?.value
+                    if (weight != null) {
+                        lastSavedMessageResId = R.string.bluetooth_connector_measurement_saved
+                        lastSavedArgs = listOf(weight, deviceName)
+                    } else {
+                        lastSavedMessageResId = R.string.bluetooth_connector_clinical_measurement_saved
+                        lastSavedArgs = listOf(deviceName)
+                    }
                     savedBurstSignal.tryEmit(Unit)
                 }
             } catch (e: Exception) {

@@ -112,7 +112,9 @@ class BackupRestoreUseCases @Inject constructor(
         val restored = mutableListOf<String>()
         // Restore into a temporary workspace first so the live database is untouched
         // until the incoming payload has been staged and validated.
-        val restoreSessionDir = File(dbDir, "$dbName.restore-${System.currentTimeMillis()}").apply {
+        // 使用短目錄名避免 Windows 的長路徑讓 SQLite 無法開啟暫存資料庫。
+        val restoreSessionId = System.nanoTime().toString(36)
+        val restoreSessionDir = File(dbDir, "restore-$restoreSessionId").apply {
             mkdirs()
         }
         val stagingDir = File(restoreSessionDir, "staging").apply { mkdirs() }

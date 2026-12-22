@@ -339,6 +339,33 @@ data class MeasurementType(
             )
         )
 
+        val SYSTOLIC_PRESSURE: Key<Float> = builtinFloat(
+            "systolic_pressure", R.string.measurement_type_systolic_pressure,
+            listOf(UnitType.MMHG), 0xFFE53935, MeasurementTypeIcon.IC_M_BLOOD_PRESSURE
+        )
+        val DIASTOLIC_PRESSURE: Key<Float> = builtinFloat(
+            "diastolic_pressure", R.string.measurement_type_diastolic_pressure,
+            listOf(UnitType.MMHG), 0xFF8E24AA, MeasurementTypeIcon.IC_M_BLOOD_PRESSURE
+        )
+        val BLOOD_GLUCOSE: Key<Float> = builtinFloat(
+            "blood_glucose", R.string.measurement_type_blood_glucose,
+            listOf(UnitType.GLUCOSE_MG_DL, UnitType.GLUCOSE_MMOL_L), 0xFFFB8C00,
+            MeasurementTypeIcon.IC_M_GLUCOSE
+        )
+        val URIC_ACID: Key<Float> = builtinFloat(
+            "uric_acid", R.string.measurement_type_uric_acid,
+            listOf(UnitType.URIC_ACID_MG_DL, UnitType.URIC_ACID_UMOL_L), 0xFF00897B,
+            MeasurementTypeIcon.IC_M_GLUCOSE
+        )
+        val GLUCOSE_MEAL_CONTEXT: Key<String> = reg(
+            Key(
+                BUILTIN_PREFIX + "glucose_meal_context", R.string.measurement_type_glucose_meal_context,
+                InputFieldType.TEXT, UnitType.NONE, NONE_UNIT, listOf(InputFieldType.TEXT),
+                UnitType.NONE, 0xFFFB8C00.toInt(), MeasurementTypeIcon.IC_M_GLUCOSE,
+                false, true, false, false, false
+            )
+        )
+
         /** All predefined keys, in canonical display order. */
         val allKeys: List<Key<*>> = ordered.toList()
 

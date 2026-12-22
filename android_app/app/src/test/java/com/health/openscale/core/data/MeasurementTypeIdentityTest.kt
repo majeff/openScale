@@ -33,6 +33,14 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class MeasurementTypeIdentityTest {
 
+    @Test
+    fun `meal context recognizes only stable exact codes`() {
+        assertThat(GlucoseMealContext.fromStoredValue("before_meal")).isEqualTo(GlucoseMealContext.BEFORE_MEAL)
+        assertThat(GlucoseMealContext.fromStoredValue("Before meal")).isNull()
+        assertThat(GlucoseMealContext.fromStoredValue("future_value")).isNull()
+        assertThat(GlucoseMealContext.fromStoredValue(null)).isNull()
+    }
+
     // --- the registry invariant -------------------------------------------------
 
     /** The `key` column values shipped by every schema up to 15, in seed order — minus
@@ -48,6 +56,7 @@ class MeasurementTypeIdentityTest {
     private val registryNames = historicalEnumNames.toMutableList().apply {
         add(indexOf("COMMENT") + 1, "PHOTO")
         add("SOURCE")
+        addAll(listOf("SYSTOLIC_PRESSURE", "DIASTOLIC_PRESSURE", "BLOOD_GLUCOSE", "URIC_ACID", "GLUCOSE_MEAL_CONTEXT"))
     }
 
     @Test

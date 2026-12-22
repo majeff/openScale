@@ -67,7 +67,7 @@ class BackupRestoreUseCasesTest {
     @Before
     fun setUp() = runBlocking {
         baseContext = ApplicationProvider.getApplicationContext()
-        sandboxRoot = File(baseContext.cacheDir, "backup-restore-test-${System.nanoTime()}").apply {
+        sandboxRoot = File(baseContext.cacheDir, "br-${System.nanoTime().toString(36)}").apply {
             mkdirs()
         }
 

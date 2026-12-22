@@ -1,168 +1,74 @@
-&nbsp; <img src="https://github.com/oliexdev/openScale/blob/master/fastlane/metadata/android/en-GB/images/icon.png" alt="openScale logo" height="60"/> &nbsp;openScale [![CI](https://github.com/oliexdev/openScale/actions/workflows/ci_master.yml/badge.svg)](https://github.com/oliexdev/openScale/actions/workflows/ci_master.yml)
-[![Translation status](https://hosted.weblate.org/widgets/openscale/-/strings/svg-badge.svg)](https://hosted.weblate.org/engage/openscale/?utm_source=widget)
-=========
+# openScale（個人 fork）
 
-Open-source weight and body metrics tracker, with support for Bluetooth scales
+繁體中文（主要維護版本）｜[English](README.en.md)
 
-<a href="https://f-droid.org/repository/browse/?fdid=com.health.openscale" target="_blank">
-  <img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80"/>
-</a>
-<a href="https://play.google.com/store/apps/details?id=com.health.openscale.oss" target="_blank">
-  <img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png" alt="Get it on Google Play (Beta)" title="Beta version only" height="80"/>
-</a>
+本專案 fork 自 [oliexdev/openScale](https://github.com/oliexdev/openScale)，感謝上游開發者與貢獻者。本 fork 的功能、發行版本及問題回報與上游分開。
 
-> [!NOTE]
-> On [Google Play](https://play.google.com/store/apps/details?id=com.health.openscale.oss) the **openScale** version is offered as an open beta.
-> 
-> For the latest development state, install the latest [openScale dev](https://github.com/oliexdev/openScale/releases/tag/dev-build) build from the [GitHub release page](https://github.com/oliexdev/openScale/releases).
-> Please be aware that the development version, may contain bugs, and will not receive automatic updates.
+> [!IMPORTANT]
+> 本 fork 規劃只提供 Android **debug APK**，不會上架 Google Play 或 Apple App Store。上游的商店版本與發行檔不是本 fork 的版本。
+>
+> Debug 版套件名稱為 `com.health.openscale.debug`，會與上游正式版分開安裝，**不會自動共用資料**。測試前請先備份既有紀錄。Debug 版可能讓已授權的電腦讀取應用程式資料；只在可信任的電腦啟用 USB 偵錯，測試後請關閉。
 
-# Summary :clipboard:
+## 簡介
 
-Monitor and track your weight, BMI, body fat, body water, muscle and other body metrics in an open source app that:
-* has an easy to use user interface with graphs,
-* supports various Bluetooth scales,
-* doesn't require you to create an account,
-* can be configured to only show the metrics you care about, and
-* respects your privacy and lets you decide what to do with your data.
+openScale 是開放原始碼的體重與身體數據紀錄工具，可顯示圖表、連接多款藍牙體脂計，不需要建立帳號，也可自行選擇顯示的量測項目。
 
-# Supported Bluetooth scales :rocket:
-openScale has built-in support for a number of Bluetooth (BLE or "smart") scales from  many manufacturers, e.g. Beurer, Sanitas, Yunmai, Xiaomi, etc. (see model list below). Together with our users we constantly improve and extend the set of supported scales and in many cases pick up where the original app falls short.
+## 藍牙裝置支援
 
-- Custom made Bluetooth scale
-- Bodecoder CHL818, CHL618 and SE208 (BDR_SE208)
-- Beurer BF105, BF500, BF600, BF700, BF710, BF720, BF800, BF850, BF950 and BF1000
-- Digoo DG-S038H
-- Excelvan CF369BLE
-- Exingtech Y1
-- Hesley (Yunchen)
-- MGB
-- Medisana BS444, BS440
-- Runtastic Libra
-- Sanitas SBF70
-- Silvercrest SBF75, SBF77
-- Vigorun
-- Xiaomi Mi scale v1 and v2
-- Yunmai Mini, SE and X
-- iHealth HS3
-- Easy Home 64050
-- and many more
+本 fork 的體脂計支援以[本專案的裝置處理器註冊表](android_app/app/src/main/java/com/health/openscale/core/bluetooth/ScaleFactory.kt)及各處理器的 `models` 宣告為準；[裝置辨識測試目錄](android_app/app/src/test/java/com/health/openscale/core/bluetooth/ScaleCatalog.kt)提供測試案例，但不是實機驗證清單。不同型號可取得的資料不一定相同。
 
-Please see [openScale wikipage](https://github.com/oliexdev/openScale/wiki/Supported-scales-in-openScale) for the full list and the level of support for each scale.
+沒有藍牙或尚未支援的裝置，可先手動輸入量測資料。
 
-For scales without Bluetooth, or Bluetooth scales not (yet) supported by openScale, measurements can be manually entered in a quick and easy way.
+藍牙設定可儲存多個裝置；尚未支援的裝置也可先保存，但不能因此讀取資料。啟用「啟動時自動連線」且有多台裝置時，應用程式會依儲存順序嘗試已支援、非診斷模式的裝置，連上一台或找到廣播裝置後停止；不會持續在背景掃描。
 
-# Supported metrics :chart_with_upwards_trend:
-Weight, BMI (body mass index), body water, muscle, LBM (lean body mass), body fat, bone mass, waist circumference, waist-to-height ratio, hip circumference, waist-hip ratio, visceral fat, chest circumference, thigh circumference, biceps circumference, neck circumference, body fat caliper, BMR (basal metabolic rate), TDEE (Total Daily Energy Expenditure), Calories and custom metrics. Each entry can also have an optional comment.
+## 量測項目
 
-<b>Note:</b> don't worry if you think the list is too long: metrics you don't use can be disabled and hidden.
+既有項目包括體重、BMI、體水分、肌肉、去脂體重、體脂、骨量、腰圍、腰臀比、腰高比、臀圍、內臟脂肪、胸圍、大腿圍、二頭肌圍、頸圍、皮脂夾、基礎代謝率、每日總消耗熱量、卡路里與自訂項目；紀錄也可加入備註。不使用的項目可停用及隱藏。
 
-# Other features :zap:
-- Resizable widget to show the latest measurement on the home screen
-- Configure your weight unit: kg, lb or st
-- Set a goal to help keep your diet
-- Displays all your data on a chart and in a table to track your progress
-- Evaluates measurements and gives a quick visual feedback to show you if you're within or outside the recommended range given your age, sex, height etc.
-- Import or export your data from/into a CSV (comma separated value) file
-- Supports body fat, body water and lean body mass estimations based on scientific publications. Useful if your scale doesn't support those measurements.
-- Support for multiple users
-- Support for assisted weighing (e.g. for babies or pets)
-- Support for people with amputations
-- Partially or fully translated, see [weblate project site](https://hosted.weblate.org/projects/openscale/#languages) for the full list
-- Optional dark theme selectable
+本 fork 正在擴充血壓、血糖及尿酸：
 
-# Privacy :lock:
-This app has no ads and requests no unnecessary permissions. The location permission is only needed to find a Bluetooth scale. Once found the permission can be revoked (or never granted if Bluetooth isn't used).
+- 可選擇獨立的血壓或血糖／尿酸手動輸入類別，不會自動帶入上次體重。
+- 首頁分類及各分類圖表正在開發；分類彙總會先篩選原始紀錄，再計算平均與筆數，畫面仍待實機驗證。
+- 血糖單位為 mg/dL 或 mmol/L；尿酸單位為 mg/dL 或 µmol/L。血壓、血糖及尿酸數值不會自動沿用到下一筆量測。
+- Bodecoder SE208 可處理延遲的 `0x14` 組成結果，並將 `0x02` 視為非終止的等待狀態。
+- Sinocare EA19／EA26 Pro 與 Yuwell GU100 不在本分支提供藍牙整合。EA19／EA26 的 `53 4E` framing 證據與 diagnostic parser 保留作未來擴充點，但不顯示為可選裝置，也不宣稱可讀血糖。
+- 本階段目標由另外安裝的 openScale-sync 透過 Health Connect 同步並顯示血壓／血糖；尿酸仍只保留在 openScale。
 
-openScale doesn't send any data to a cloud and not having permission to access the internet is a strong guarantee of that.
+跨程式匯入以標準單位傳輸血壓（`mm[Hg]`）、血糖及尿酸（`mg/dL`），數值須為有限正數，再依使用者設定轉換顯示。為相容舊版，輸入可不帶單位；若明確指定其他單位則會拒絕，避免錯誤解讀數值。
 
-If you want to synchronize your openScale measurements with external services, you can install [openScale sync](https://github.com/oliexdev/openScale-sync).
+若舊版已有與新內建項目同名的自訂 CSV 欄位，匯出會使用 `identity:user.…` 與 `identity:builtin.…` 欄名區別。匯入舊 CSV 時若欄名無法辨識，程式會在寫入前拒絕匯入；請依錯誤訊息將欄名改成正確的識別名稱，再重新匯入。
 
-# Questions & Issues :thinking:
+## 其他功能
 
-Before asking, please first read the [FAQ](https://github.com/oliexdev/openScale/wiki/Frequently-Asked-Questions-(FAQ)), the [openScale wiki](https://github.com/oliexdev/openScale/wiki) and try to [find an answer](https://github.com/oliexdev/openScale/issues) in existing issues. If you still haven't found an answer, please create a [new issue](https://github.com/oliexdev/openScale/issues/new/choose) on GitHub.
+- 可調整大小的最新量測桌面小工具。
+- 體重單位 kg、lb、st；目標、圖表、表格與進度追蹤。
+- 依年齡、性別、身高等條件提供量測評估。
+- 匯入及匯出 CSV；依文獻估算體脂、體水分及去脂體重。
+- 多使用者、輔助秤重（例如嬰兒或寵物）、截肢者支援。
+- 多語系及深色主題；上游翻譯狀態可參閱 [Weblate](https://hosted.weblate.org/projects/openscale/#languages)。
 
-# Donations :heart:
+## 隱私與同步
 
-If you would like to support this project's further development, the creator of this project or the continuous maintenance of this project, feel free to donate via [![PayPal Donation](https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=H5KSTQA6TKTE4&source=url) or become a [![GitHub Sponsor](https://img.shields.io/badge/sponsor-30363D?style=for-the-badge&logo=GitHub-Sponsors&logoColor=#white)](https://github.com/sponsors/oliexdev). Your donation is highly appreciated. Thank you!
+應用程式沒有廣告；定位權限用於尋找藍牙體脂計，不使用藍牙時可不授權。openScale 本身不會將資料傳送到雲端。若要與外部服務同步，需要另行安裝 openScale-sync。
 
-# Contributing :+1:
+Health Connect 是裝置上的資料交換層，不等於雲端備份。openScale-sync 的資料夾備份透過 Android 系統目錄選取器讓使用者選定位置，可為本機或已安裝雲端 App 提供的資料夾；不需要 Google OAuth，且只存取所選資料夾。備份依使用者、類別及年份分割。
 
-If you found a bug, have an idea how to improve the openScale app or have a question, please create new issue or comment existing one. If you would like to contribute code, fork the repository and send a pull request.
+## 問題、貢獻與贊助
 
-If you want to help to support your Bluetooth scale please see [How-to support a new scale](https://github.com/oliexdev/openScale/wiki/How-to-support-a-new-scale) for further information.
+一般使用問題可參閱上游 [FAQ](https://github.com/oliexdev/openScale/wiki/Frequently-Asked-Questions-(FAQ))、[Wiki](https://github.com/oliexdev/openScale/wiki)，以及[新增藍牙體脂計支援方式](https://github.com/oliexdev/openScale/wiki/How-to-support-a-new-scale)。本 fork 特有的問題請回報給本 fork 維護者，不要直接向上游回報。
 
-If you want to help to translate the app in your language please see [here](https://github.com/oliexdev/openScale/wiki/Frequently-Asked-Questions-(FAQ)#why-is-my-language-xyz-is-missing-or-incomplete)
+若希望支持上游開發者，可使用上游 [PayPal 贊助頁面](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=H5KSTQA6TKTE4&source=url)或 [GitHub Sponsors](https://github.com/sponsors/oliexdev)。
 
-# Screenshots :eyes:
+## 畫面截圖
 
-<table>
-  <tr>
-    <th>
-        <a href="docs/screens/1_overview.png" target="_blank">
-        <img src='docs/screens/1_overview.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/2_bluetooth.png" target="_blank">
-        <img src='docs/screens/2_bluetooth.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/3_chart.png" target="_blank">
-        <img src='docs/screens/3_chart.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/4_insights.png" target="_blank">
-        <img src='docs/screens/4_insights.png' width='200px' alt='image missing' /> </a>
-    </th>
-  </tr>
-  <tr>
-    <th>
-        <a href="docs/screens/5_statistics.png" target="_blank">
-        <img src='docs/screens/5_statistics.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/6_body_metrics.png" target="_blank">
-        <img src='docs/screens/6_body_metrics.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/7_table.png" target="_blank">
-        <img src='docs/screens/7_table.png' width='200px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/8_languages_themes.png" target="_blank">
-        <img src='docs/screens/8_languages_themes.png' width='200px' alt='image missing' /> </a>
-    </th>
-  </tr>
-</table>
+以下為專案現有截圖，新功能的畫面可能不同：
 
-<table>
-  <tr>
-    <th>
-        <a href="docs/screens/tablet.png" target="_blank">
-        <img src='docs/screens/tablet.png' width='408px' alt='image missing' /> </a>
-    </th>
-    <th>
-        <a href="docs/screens/tablet_settings.png" target="_blank">
-        <img src='docs/screens/tablet_settings.png' width='408px' alt='image missing' /> </a>
-    </th>
-  </tr>
-</table>
+![總覽](docs/screens/1_overview.png) ![藍牙](docs/screens/2_bluetooth.png)
+![圖表](docs/screens/3_chart.png) ![洞察](docs/screens/4_insights.png)
+![統計](docs/screens/5_statistics.png) ![身體數據](docs/screens/6_body_metrics.png)
+![表格](docs/screens/7_table.png) ![語言與主題](docs/screens/8_languages_themes.png)
+![平板畫面](docs/screens/tablet.png) ![平板設定](docs/screens/tablet_settings.png)
 
-# License :page_facing_up:
+## 授權
 
-openScale is licensed under the GPL v3, see LICENSE file for full notice.
-
-    Copyright (C) 2025  olie.xdev <olie.xdeveloper@googlemail.com>
-    
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <http://www.gnu.org/licenses/>
+本專案依 GNU GPL v3 授權，完整條款與上游版權聲明請參閱 [LICENSE](LICENSE) 和 [英文文件](README.en.md)。

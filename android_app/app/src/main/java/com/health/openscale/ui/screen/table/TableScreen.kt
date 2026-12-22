@@ -99,6 +99,7 @@ import androidx.navigation.NavController
 import com.health.openscale.R
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.EvaluationState
+import com.health.openscale.core.data.GlucoseMealContext
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementTypeIcon
 import com.health.openscale.core.data.MeasurementType
@@ -495,7 +496,11 @@ fun TableScreen(
                         ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
                     InputFieldType.INT   -> originalMeasurementValue.intValue
                         ?.let { LocaleUtils.formatValueForDisplay(it.toString(), actualType.unit) } ?: "-"
-                    InputFieldType.TEXT  -> originalMeasurementValue.textValue ?: "-"
+                    InputFieldType.TEXT  -> originalMeasurementValue.textValue?.let {
+                        if (actualType.key == MeasurementType.GLUCOSE_MEAL_CONTEXT)
+                            GlucoseMealContext.display(context, it)
+                        else it
+                    } ?: "-"
                     InputFieldType.IMAGE -> "-"
                     else                 -> originalMeasurementValue.textValue
                         ?: originalMeasurementValue.floatValue?.toString()

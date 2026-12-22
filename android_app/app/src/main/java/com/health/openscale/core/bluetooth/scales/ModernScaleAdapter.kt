@@ -194,10 +194,15 @@ fun TuningProfile.forSpp(): BtSppTuning = when (this) {
 class FacadeDriverSettings(
     private val facade: SettingsFacade,
     private val scope: CoroutineScope,
-    handlerNamespace: String
+    handlerNamespace: String,
+    deviceAddress: String?,
 ) : ScaleDeviceHandler.DriverSettings {
 
-    private val prefix = "ble/$handlerNamespace/"
+    private val prefix = if (deviceAddress == null) {
+        "ble/$handlerNamespace/"
+    } else {
+        "ble-device/${deviceAddress.uppercase(java.util.Locale.ROOT)}/$handlerNamespace/"
+    }
     private val mem = ConcurrentHashMap<String, String>()
 
     override fun getInt(key: String, default: Int): Int {

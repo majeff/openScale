@@ -109,7 +109,8 @@ fun AppNavHost(
                 route = Routes.OVERVIEW_DRILLDOWN,
                 arguments = listOf(
                     navArgument("start") { type = NavType.LongType },
-                    navArgument("end")   { type = NavType.LongType }
+                    navArgument("end")   { type = NavType.LongType },
+                    navArgument("category") { type = NavType.StringType; defaultValue = "ALL" }
                 )
             ) { backStackEntry ->
                 OverviewScreen(
@@ -118,6 +119,7 @@ fun AppNavHost(
                     bluetoothViewModel = bluetoothViewModel,
                     drillDownStartMillis = backStackEntry.arguments?.getLong("start"),
                     drillDownEndMillis   = backStackEntry.arguments?.getLong("end"),
+                    drillDownCategory = backStackEntry.arguments?.getString("category"),
                 )
             }
             composable(Routes.GRAPH) {

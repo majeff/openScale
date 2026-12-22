@@ -18,10 +18,9 @@
 package com.health.openscale.core.facade
 
 import android.content.Context
-import android.util.Base64
-import android.util.SparseArray
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -40,6 +39,8 @@ import com.health.openscale.core.data.BmrFormulaOption
 import com.health.openscale.core.data.LbmFormulaOption
 import com.health.openscale.core.data.SmoothingAlgorithm
 import com.health.openscale.core.service.ScannedDeviceInfo
+import com.health.openscale.core.service.SavedBluetoothDevice
+import com.health.openscale.core.service.SavedBluetoothDeviceCodec
 import com.health.openscale.core.utils.LogManager
 import dagger.Binds
 import dagger.Module
@@ -54,11 +55,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.util.UUID
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import androidx.core.util.size
 import org.json.JSONObject
-import androidx.core.util.isNotEmpty
+import org.json.JSONArray
 
 // DataStore instance for user settings
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -87,6 +88,7 @@ object SettingsPreferenceKeys {
     val SAVED_BLUETOOTH_DEVICE_RSSI           = intPreferencesKey("saved_bluetooth_device_rssi")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS  = stringSetPreferencesKey("saved_bluetooth_device_service_uuids")
     val SAVED_BLUETOOTH_DEVICE_SCALE_ID       = stringPreferencesKey("saved_bluetooth_device_scale_id")
+    val SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID = stringPreferencesKey("saved_bluetooth_device_manual_scale_id")
     val SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA   = stringPreferencesKey("saved_bluetooth_device_manufacturer_data")
     val SAVED_BLUETOOTH_DEVICE_SERVICE_DATA   = stringPreferencesKey("saved_bluetooth_device_service_data")
     val SAVED_BLUETOOTH_TUNE_PROFILE = stringPreferencesKey("saved_bluetooth_tune_profile")
@@ -95,6 +97,8 @@ object SettingsPreferenceKeys {
     val SAVED_BLUETOOTH_IGNORE_OUTSIDE_TOLERANCE = booleanPreferencesKey("saved_bluetooth_ignore_outside_tolerance")
     val SAVED_BLUETOOTH_AUTO_CONNECT = booleanPreferencesKey("saved_bluetooth_auto_connect")
     val SAVED_BLUETOOTH_DEVELOPER_MODE = booleanPreferencesKey("saved_bluetooth_developer_mode")
+    val SAVED_BLUETOOTH_DEVICES = stringPreferencesKey("saved_bluetooth_devices")
+    val SAVED_BLUETOOTH_LEGACY_OWNER = stringPreferencesKey("saved_bluetooth_legacy_owner")
 
     // Settings for chart
     val CHART_SHOW_DATA_POINTS = booleanPreferencesKey("chart_show_data_points")
@@ -203,6 +207,11 @@ interface SettingsFacade {
     // Bluetooth scale settings
     fun observeSavedDevice(): Flow<ScannedDeviceInfo?>
     suspend fun saveSavedDevice(device: ScannedDeviceInfo)
+    fun observeSavedDevices(): Flow<List<ScannedDeviceInfo>>
+    val legacyBluetoothDeviceAddress: Flow<String?>
+    suspend fun addSavedBluetoothDevice(device: ScannedDeviceInfo, selectForDebug: Boolean = false)
+    suspend fun selectSavedBluetoothDevice(address: String)
+    suspend fun removeSavedBluetoothDevice(address: String)
     suspend fun clearSavedBluetoothScale()
     suspend fun clearBleDriverSettings()
 
@@ -498,111 +507,165 @@ class SettingsFacadeImpl @Inject constructor(
     }
 
 
-    override fun observeSavedDevice(): Flow<ScannedDeviceInfo?> {
-        val addrF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS.name,  null as String?)
-        val nameF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME.name,     null as String?)
-        val rssiF  = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI.name,     0)
-        val uuidsF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS.name, emptySet<String>())
-        val manDataF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA.name, null as String?)
-        val serviceDataF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA.name, null as String?)
-        val scaleIdF = observeSetting(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID.name, null as String?)
-
-        return combine(addrF, nameF, rssiF, uuidsF, manDataF, serviceDataF, scaleIdF) { array ->
-            val addr        = array[0] as String?
-            val name        = array[1] as String?
-            val rssi        = array[2] as Int
-            val uuidStrSet = (array[3] as? Set<*>)?.filterIsInstance<String>() ?: emptySet()
-            val manDataJson = array[4] as String?
-            val serviceDataJson = array[5] as String?
-            val scaleId     = array[6] as String?
-
-            if (addr.isNullOrBlank()) {
-                null
-            } else {
-                // Convert to UUID list with stable ordering to keep distinctUntilChanged effective
-                val uuids = uuidStrSet
-                    .mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
-                    .sortedBy { it.toString() }
-
-                // ManufacturerData
-                val manData = SparseArray<ByteArray>()
-                manDataJson?.let { jsonStr ->
-                    runCatching {
-                        val jsonObj = JSONObject(jsonStr)
-                        jsonObj.keys().forEach { key ->
-                            val value = Base64.decode(jsonObj.getString(key), Base64.NO_WRAP)
-                            manData.put(key.toInt(), value)
-                        }
-                    }
-                }
-
-                val serviceData = mutableMapOf<UUID, ByteArray>()
-                serviceDataJson?.let { jsonStr ->
-                    runCatching {
-                        val jsonObj = JSONObject(jsonStr)
-                        jsonObj.keys().forEach { key ->
-                            val uuid = UUID.fromString(key)
-                            val value = Base64.decode(jsonObj.getString(key), Base64.NO_WRAP)
-                            serviceData[uuid] = value
-                        }
-                    }
-                }
-
-                ScannedDeviceInfo(
-                    name = name ?: "",
-                    address = addr,
-                    rssi = rssi,
-                    serviceUuids = uuids,
-                    manufacturerData = if (manData.isNotEmpty()) manData else null,
-                    serviceData = serviceData.toMap(),
-                    scaleId = scaleId
-                )
-            }
-        }
-            .catch { e ->
-                LogManager.e("UserSettingsRepository", "observeSavedDevice failed", e)
-                emit(null)
+    override fun observeSavedDevice(): Flow<ScannedDeviceInfo?> =
+        dataStore.data
+            .map { legacyBluetoothDevice(it)?.device }
+            .catch { error ->
+                LogManager.e(TAG, "Reading the saved Bluetooth device failed", error)
+                throw error
             }
             .distinctUntilChanged()
+
+    private fun legacyBluetoothDevice(prefs: Preferences): SavedBluetoothDevice? {
+        val address = prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS] ?: return null
+        val json = JSONObject().apply {
+            put("address", address)
+            put("name", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME] ?: "")
+            put("rssi", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI] ?: 0)
+            put("serviceUuids", JSONArray(prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS] ?: emptySet<String>()))
+            put("manufacturerData", JSONObject(prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA] ?: "{}"))
+            put("serviceData", JSONObject(prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA] ?: "{}"))
+            put("scaleId", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] ?: JSONObject.NULL)
+            put("manualScaleId", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID] ?: JSONObject.NULL)
+            put("developerMode", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE] ?: false)
+            put("tuningProfile", prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_TUNE_PROFILE] ?: JSONObject.NULL)
+        }
+        return SavedBluetoothDeviceCodec.decode(JSONArray().put(json).toString()).single()
+    }
+
+    private fun bluetoothDevices(prefs: Preferences): List<SavedBluetoothDevice> {
+        val active = legacyBluetoothDevice(prefs)
+        val encoded = prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES]
+        if (encoded == null) return listOfNotNull(active)
+        val devices = SavedBluetoothDeviceCodec.decode(encoded)
+        if (active == null) return devices
+        if (devices.none { it.device.address.equals(active.device.address, true) }) return devices + active
+        return devices.map { if (it.device.address.equals(active.device.address, true)) active else it }
+    }
+
+    private fun writeActiveBluetoothDevice(prefs: MutablePreferences, saved: SavedBluetoothDevice) {
+        val device = saved.device
+        val encoded = JSONArray(SavedBluetoothDeviceCodec.encode(listOf(saved))).getJSONObject(0)
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS] = device.address
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME] = device.name
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI] = device.rssi
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS] = device.serviceUuids.map(UUID::toString).toSet()
+        device.scaleId?.let { prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] = it }
+            ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+        device.manualScaleId?.let { prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID] = it }
+            ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA] = encoded.getJSONObject("manufacturerData").toString()
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA] = encoded.getJSONObject("serviceData").toString()
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE] = saved.developerMode
+        if (saved.tuningProfile == null) prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_TUNE_PROFILE)
+        else prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_TUNE_PROFILE] = saved.tuningProfile
+    }
+
+    override fun observeSavedDevices(): Flow<List<ScannedDeviceInfo>> =
+        dataStore.data
+            .map { prefs -> bluetoothDevices(prefs).map { it.device } }
+            .catch { error ->
+                LogManager.e(TAG, "Reading saved Bluetooth devices failed", error)
+                throw error
+            }
+
+    private fun legacyBluetoothOwner(prefs: Preferences): String? =
+        prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_LEGACY_OWNER]
+            ?: if (prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES] == null) {
+                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS]
+            } else null
+
+    override val legacyBluetoothDeviceAddress: Flow<String?> =
+        dataStore.data.map(::legacyBluetoothOwner).distinctUntilChanged()
+
+    override suspend fun addSavedBluetoothDevice(device: ScannedDeviceInfo, selectForDebug: Boolean) {
+        require(device.address.isNotBlank()) { "Bluetooth address must not be blank" }
+        dataStore.edit { prefs ->
+            val devices = bluetoothDevices(prefs).toMutableList()
+            if (prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES] == null) {
+                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS]?.let {
+                    prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_LEGACY_OWNER] = it
+                }
+            }
+            val index = devices.indexOfFirst { it.device.address.equals(device.address, true) }
+            if (index >= 0) devices[index] = devices[index].copy(device = device)
+            else devices.add(SavedBluetoothDevice(device, developerMode = false, tuningProfile = null))
+            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES] = SavedBluetoothDeviceCodec.encode(devices)
+            val activeAddress = prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS]
+            if (selectForDebug) {
+                writeActiveBluetoothDevice(
+                    prefs,
+                    devices.first { it.device.address.equals(device.address, true) }.copy(developerMode = true)
+                )
+            } else if (activeAddress == null) {
+                writeActiveBluetoothDevice(prefs, devices.first())
+            } else if (activeAddress.equals(device.address, true)) {
+                writeActiveBluetoothDevice(prefs, devices.first { it.device.address.equals(activeAddress, true) })
+            }
+        }
+    }
+
+    override suspend fun selectSavedBluetoothDevice(address: String) {
+        dataStore.edit { prefs ->
+            val devices = bluetoothDevices(prefs)
+            val selected = devices.firstOrNull { it.device.address.equals(address, true) }
+                ?: throw IllegalArgumentException("Saved Bluetooth device not found")
+            legacyBluetoothOwner(prefs)?.let {
+                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_LEGACY_OWNER] = it
+            }
+            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES] = SavedBluetoothDeviceCodec.encode(devices)
+            writeActiveBluetoothDevice(prefs, selected)
+        }
+    }
+
+    override suspend fun removeSavedBluetoothDevice(address: String) {
+        dataStore.edit { prefs ->
+            val devices = bluetoothDevices(prefs)
+            require(devices.any { it.device.address.equals(address, true) }) { "Saved Bluetooth device not found" }
+            val remaining = devices.filterNot { it.device.address.equals(address, true) }
+            val ownsLegacySettings = legacyBluetoothOwner(prefs).equals(address, ignoreCase = true)
+            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES] = SavedBluetoothDeviceCodec.encode(remaining)
+            val devicePrefix = "ble-device/${address.uppercase(Locale.ROOT)}/"
+            prefs.asMap().keys.filter {
+                it.name.startsWith(devicePrefix) || (ownsLegacySettings && it.name.startsWith("ble/"))
+            }.forEach { prefs.remove(it) }
+            if (ownsLegacySettings) prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_LEGACY_OWNER)
+            if (prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS].equals(address, true)) {
+                if (remaining.isNotEmpty()) {
+                    writeActiveBluetoothDevice(prefs, remaining.first())
+                } else {
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVELOPER_MODE)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_TUNE_PROFILE)
+                    prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT)
+                }
+            }
+        }
     }
 
     override suspend fun saveSavedDevice(device: ScannedDeviceInfo) {
-        LogManager.i(TAG, "Saving device snapshot: addr=${device.address}, name=${device.name}, uuids=${device.serviceUuids.size}, scaleId=${device.scaleId}")
-        dataStore.edit { prefs ->
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS]       = device.address
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME]          = device.name
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI]          = device.rssi
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS] = device.serviceUuids.map(UUID::toString).toSet()
-            device.scaleId?.let {
-                prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID] = it
-            } ?: prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
-
-            val manData = JSONObject()
-            device.manufacturerData?.let { sparse ->
-                for (i in 0 until sparse.size) {
-                    val key = sparse.keyAt(i).toString()
-                    val value = Base64.encodeToString(sparse.valueAt(i), Base64.NO_WRAP)
-                    manData.put(key, value)
-                }
-            }
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA] = manData.toString()
-
-            val serviceData = JSONObject()
-            device.serviceData.forEach { (uuid, bytes) ->
-                serviceData.put(uuid.toString(), Base64.encodeToString(bytes, Base64.NO_WRAP))
-            }
-            prefs[SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA] = serviceData.toString()
-        }
+        addSavedBluetoothDevice(device)
+        selectSavedBluetoothDevice(device.address)
     }
 
     override suspend fun clearSavedBluetoothScale() {
         LogManager.i(TAG, "Clearing saved Bluetooth device snapshot.")
         dataStore.edit { prefs ->
+            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICES)
+            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_LEGACY_OWNER)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_ADDRESS)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_NAME)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_RSSI)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_UUIDS)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SCALE_ID)
+            prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUAL_SCALE_ID)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_MANUFACTURER_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_DEVICE_SERVICE_DATA)
             prefs.remove(SettingsPreferenceKeys.SAVED_BLUETOOTH_AUTO_CONNECT)
@@ -614,7 +677,9 @@ class SettingsFacadeImpl @Inject constructor(
     override suspend fun clearBleDriverSettings() {
         LogManager.i(TAG, "Clearing all BLE driver settings (consent codes, user mappings).")
         dataStore.edit { prefs ->
-            val bleKeys = prefs.asMap().keys.filter { it.name.startsWith("ble/") }
+            val bleKeys = prefs.asMap().keys.filter {
+                it.name.startsWith("ble/") || it.name.startsWith("ble-device/")
+            }
             for (key in bleKeys) {
                 prefs.remove(key)
             }

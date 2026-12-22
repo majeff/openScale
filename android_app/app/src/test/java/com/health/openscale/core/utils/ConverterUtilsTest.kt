@@ -95,6 +95,18 @@ class ConverterUtilsTest {
     }
 
     @Test
+    fun glucoseAndUricAcidConversionsUseTheirOwnMolecularWeights() {
+        val glucose = ConverterUtils.convertFloatValueUnit(90.07795f, UnitType.GLUCOSE_MG_DL, UnitType.GLUCOSE_MMOL_L)
+        val uricAcid = ConverterUtils.convertFloatValueUnit(6f, UnitType.URIC_ACID_MG_DL, UnitType.URIC_ACID_UMOL_L)
+        assertThat(glucose).isWithin(EPS).of(5f)
+        assertThat(uricAcid).isWithin(EPS).of(356.88f)
+        assertThat(ConverterUtils.convertFloatValueUnit(glucose, UnitType.GLUCOSE_MMOL_L, UnitType.GLUCOSE_MG_DL))
+            .isWithin(EPS).of(90.07795f)
+        assertThat(ConverterUtils.convertFloatValueUnit(uricAcid, UnitType.URIC_ACID_UMOL_L, UnitType.URIC_ACID_MG_DL))
+            .isWithin(EPS).of(6f)
+    }
+
+    @Test
     fun convertFloatValueUnit_unsupportedConversionReturnsOriginal() {
         // percent has no conversion to kg -> original value returned unchanged
         assertThat(ConverterUtils.convertFloatValueUnit(42f, UnitType.PERCENT, UnitType.KG)).isEqualTo(42f)

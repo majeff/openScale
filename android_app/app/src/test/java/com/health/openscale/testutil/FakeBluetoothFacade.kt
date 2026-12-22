@@ -43,6 +43,7 @@ class FakeBluetoothFacade : BluetoothFacade {
     override val connectionError = MutableStateFlow<String?>(null)
     override val pendingUserInteractionEvent = MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
     override val savedDevice = MutableStateFlow<ScannedDeviceInfo?>(null)
+    override val savedDevices = MutableStateFlow<List<ScannedDeviceInfo>>(emptyList())
     override val savedDeviceSupport = MutableStateFlow<DeviceSupport?>(null)
 
     // --- test knobs / call markers ---
@@ -65,7 +66,9 @@ class FakeBluetoothFacade : BluetoothFacade {
     override fun connectToSavedDevice() { connectCalled = true }
     override fun attemptAutoConnectToSavedDevice() { autoConnectCalled = true }
     override fun disconnect() { disconnectCalled = true }
-    override fun saveAsPreferred(device: ScannedDeviceInfo) { savedAsPreferred = device }
+    override suspend fun saveAsPreferred(device: ScannedDeviceInfo) { savedAsPreferred = device }
+    override suspend fun saveForDebug(device: ScannedDeviceInfo) {}
+    override fun selectSavedDevice(address: String) {}
     override fun removeSavedDevice() { removeSavedDeviceCalled = true }
     override fun setSavedTuning(profile: TuningProfile) { lastSavedTuning = profile }
     override fun clearErrors() { clearErrorsCalled = true }
@@ -80,4 +83,5 @@ class FakeBluetoothFacade : BluetoothFacade {
     override fun DeviceConfigurationUi() { /* no-op in tests */ }
 
     override fun scaleModelName(scaleId: String): String? = null
+    override fun selectableDeviceModels(): List<DeviceSupport> = emptyList()
 }

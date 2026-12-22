@@ -129,7 +129,7 @@ class DatabaseProvider : ContentProvider() {
             return null
         }
 
-        val cursor: Cursor = when (uriMatcher.match(uri)) {
+        val cursor: Cursor? = when (uriMatcher.match(uri)) {
             MATCH_TYPE_META -> {
                 MatrixCursor(arrayOf("apiVersion", "versionCode"), 1).apply {
                     addRow(arrayOf<Any>(API_VERSION, BuildConfig.VERSION_CODE))
@@ -137,10 +137,12 @@ class DatabaseProvider : ContentProvider() {
             }
             MATCH_TYPE_USER_LIST -> {
                 runBlocking {
+                    var pendingCursor: MatrixCursor? = null
                     try {
                         val users = databaseRepository.getAllUsers().first()
                         val currentProjection = projection ?: arrayOf(UserColumns._ID, UserColumns.NAME)
                         val matrixCursor = MatrixCursor(currentProjection)
+                        pendingCursor = matrixCursor
                         users.forEach { user ->
                             val rowData = mutableListOf<Any?>()
                             if (currentProjection.contains(UserColumns._ID)) rowData.add(user.id.toLong())
@@ -149,8 +151,9 @@ class DatabaseProvider : ContentProvider() {
                         }
                         matrixCursor
                     } catch (e: Exception) {
+                        pendingCursor?.close()
                         LogManager.e(TAG, "Error querying users: ${e.message}", e)
-                        MatrixCursor(projection ?: arrayOf(UserColumns._ID), 0)
+                        null
                     }
                 }
             }
@@ -160,6 +163,7 @@ class DatabaseProvider : ContentProvider() {
                     return null
                 }
                 runBlocking {
+                    var pendingCursor: MatrixCursor? = null
                     try {
                         val measurementsWithValuesList =
                             databaseRepository.getMeasurementsWithValuesForUser(userIdFromUri).first()
@@ -174,6 +178,7 @@ class DatabaseProvider : ContentProvider() {
                         )
                         val currentProjection = projection ?: defaultMeasurementProjection
                         val matrixCursor = MatrixCursor(currentProjection)
+                        pendingCursor = matrixCursor
 
                         measurementsWithValuesList.forEach { mcv -> // mcv is MeasurementWithValues
                             val measurement = mcv.measurement
@@ -194,14 +199,15 @@ class DatabaseProvider : ContentProvider() {
                         }
                         matrixCursor
                     } catch (e: Exception) {
+                        pendingCursor?.close()
                         LogManager.e(TAG, "Error querying measurements for user $userIdFromUri: ${e.message}", e)
-                        MatrixCursor(projection ?: arrayOf(MeasurementColumns.DATETIME), 0)
+                        null
                     }
                 }
             }
             else -> throw IllegalArgumentException("Unknown URI for query: $uri")
         }
-        cursor.setNotificationUri(context!!.contentResolver, uri)
+        cursor?.setNotificationUri(context!!.contentResolver, uri)
         return cursor
     }
 
@@ -234,18 +240,20 @@ class DatabaseProvider : ContentProvider() {
                     LogManager.e(TAG, "Cannot insert measurement: '${MeasurementColumns.DATETIME}' is missing. userId=$userIdFromUri")
                     return null
                 }
+                values.getAsString(MeasurementColumns.VALUES_JSON)?.let(GenericValueJson::validateClinicalValues)
 
                 // Assume incoming weight is in the base unit (KG).
                 val weightFromProviderInKg = values.getAsFloat(MeasurementColumns.WEIGHT)
-                if (weightFromProviderInKg == null) {
-                    LogManager.e(TAG, "Cannot insert measurement: '${MeasurementColumns.WEIGHT}' is mandatory and missing. datetime=$datetime, userId=$userIdFromUri")
-                    return null
-                }
-
                 // Assume other incoming values are in their base unit (%).
                 val fatFromProviderPercent = values.getAsFloat(MeasurementColumns.BODY_FAT)
                 val waterFromProviderPercent = values.getAsFloat(MeasurementColumns.WATER)
                 val muscleFromProviderPercent = values.getAsFloat(MeasurementColumns.MUSCLE)
+                if (weightFromProviderInKg == null &&
+                    (fatFromProviderPercent != null || waterFromProviderPercent != null || muscleFromProviderPercent != null)
+                ) {
+                    LogManager.e(TAG, "Cannot insert fixed body composition values without weight. datetime=$datetime, userId=$userIdFromUri")
+                    return null
+                }
 
                 val measurement = Measurement(
                     // id = 0, // Room will generate this if it's an AutoGenerate PrimaryKey
@@ -253,23 +261,21 @@ class DatabaseProvider : ContentProvider() {
                     timestamp = datetime,
                     source = MeasurementSource.Provider(callingPackage ?: "unknown", values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() })
                 )
+                val valueSource = values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() }
+                    ?.let { MeasurementSource.Provider(callingPackage ?: "unknown", it).encode() }
 
                 val measurementValuesToInsert = mutableListOf<MeasurementValue>()
-                var weightTypeIdFound: Int? = null // To ensure weight type exists
-
                 runBlocking {
                     val allMeasurementTypes = databaseRepository.getAllMeasurementTypes().first()
                     val weightType = allMeasurementTypes.find { it.key == MeasurementType.WEIGHT }
                     val fatType = allMeasurementTypes.find { it.key == MeasurementType.BODY_FAT }
                     val waterType = allMeasurementTypes.find { it.key == MeasurementType.WATER }
                     val muscleType = allMeasurementTypes.find { it.key == MeasurementType.MUSCLE }
-                    val typeIdMap = allMeasurementTypes.associate { it.key to it.id }
-                    weightTypeIdFound = typeIdMap[MeasurementType.WEIGHT]
 
-                    if (weightType != null) {
+                    if (weightFromProviderInKg != null && weightType != null) {
                         val targetWeightValue = ConverterUtils.convertFloatValueUnit(weightFromProviderInKg, UnitType.KG, weightType.unit)
                         measurementValuesToInsert.add(MeasurementValue(measurementId = 0, typeId = weightType.id, floatValue = targetWeightValue))
-                    } else {
+                    } else if (weightFromProviderInKg != null) {
                         LogManager.e(TAG, "Weight MeasurementType not found. Cannot insert.")
                         return@runBlocking null
                     }
@@ -282,7 +288,8 @@ class DatabaseProvider : ContentProvider() {
                             targetType.unit == UnitType.PERCENT -> valuePercent
                             // If target is a weight unit (kg, lb), convert % to absolute value.
                             targetType.unit.isWeightUnit() -> {
-                                val absoluteValueInKg = (valuePercent / 100f) * weightFromProviderInKg
+                                val weightKg = weightFromProviderInKg ?: return
+                                val absoluteValueInKg = (valuePercent / 100f) * weightKg
                                 ConverterUtils.convertFloatValueUnit(absoluteValueInKg, UnitType.KG, targetType.unit)
                             }
                             // Fallback for other unit types.
@@ -302,22 +309,16 @@ class DatabaseProvider : ContentProvider() {
                         val existingTypeIds = measurementValuesToInsert.mapTo(HashSet()) { it.typeId }
                         GenericValueJson.parse(valuesJson, allMeasurementTypes).forEach { (type, parsedValue) ->
                             if (type.id !in existingTypeIds) {
-                                measurementValuesToInsert.add(parsedValue)
+                                measurementValuesToInsert.add(parsedValue.copy(source = valueSource))
                                 existingTypeIds.add(type.id)
                             }
                         }
                     }
                 }
 
-                if (weightTypeIdFound == null) { // Double check if weight type ID was resolved
-                    LogManager.e(TAG, "Weight measurement type missing. Cannot insert essential weight value.")
-                    return null
-                }
-
-
                 if (measurementValuesToInsert.isEmpty()) {
-                    LogManager.w(TAG, "No valid measurement values to insert (after mandatory weight). userId=$userIdFromUri, datetime=$datetime")
-                    return null // Or decide to insert a measurement with no values if that's valid
+                    LogManager.w(TAG, "No valid measurement values to insert. userId=$userIdFromUri, datetime=$datetime")
+                    return null
                 }
 
                 try {
@@ -381,12 +382,15 @@ class DatabaseProvider : ContentProvider() {
                     )
                     return 0
                 }
+                values.getAsString(MeasurementColumns.VALUES_JSON)?.let(GenericValueJson::validateClinicalValues)
 
                 // Assume incoming values are in base units (kg, %).
                 val weightFromProviderInKg = values.getAsFloat(MeasurementColumns.WEIGHT)
                 val fatFromProviderPercent = values.getAsFloat(MeasurementColumns.BODY_FAT)
                 val waterFromProviderPercent = values.getAsFloat(MeasurementColumns.WATER)
                 val muscleFromProviderPercent = values.getAsFloat(MeasurementColumns.MUSCLE)
+                val valueSource = values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() }
+                    ?.let { MeasurementSource.Provider(callingPackage ?: "unknown", it).encode() }
 
                 rowsAffected = runBlocking {
                     try {
@@ -506,14 +510,14 @@ class DatabaseProvider : ContentProvider() {
                                         id = existingValue.value.id,
                                         measurementId = existingValue.value.measurementId,
                                     )
-                                    if (updated != existingValue.value) {
-                                        databaseRepository.updateMeasurementValue(updated)
+                                    if (updated != existingValue.value.copy(source = null)) {
+                                        databaseRepository.updateMeasurementValue(updated.copy(source = valueSource))
                                         anyChangeMade = true
                                         LogManager.d(TAG, "Updated typeId=${type.id} for measurement ${measurementToUpdate.id} (values_json)")
                                     }
                                 } else {
                                     databaseRepository.insertMeasurementValue(
-                                        parsedValue.copy(measurementId = measurementToUpdate.id)
+                                        parsedValue.copy(measurementId = measurementToUpdate.id, source = valueSource)
                                     )
                                     anyChangeMade = true
                                     LogManager.d(TAG, "Inserted typeId=${type.id} for measurement ${measurementToUpdate.id} (values_json)")
@@ -609,8 +613,10 @@ class DatabaseProvider : ContentProvider() {
          *      installations); the legacy `key`/`typeId` fields are gone from the wire in
          *      both directions — inbound entries without an identity are dropped.
          * v4 — measurements carry their [MeasurementColumns.SOURCE]; an insert may name its service.
+         * v5 — an insert may omit weight when it includes valid generic measurement values.
+         * v6 — 查詢失敗回傳 null；同步值缺少類型或識別碼衝突時不產生不完整資料。
          */
-        private const val API_VERSION = 4
+        private const val API_VERSION = 7
         val AUTHORITY = BuildConfig.APPLICATION_ID + ".provider"
 
         private const val MATCH_TYPE_META = 1

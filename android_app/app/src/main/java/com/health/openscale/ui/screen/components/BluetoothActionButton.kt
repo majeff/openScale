@@ -101,6 +101,7 @@ fun rememberBluetoothActionButton(
 
         val isBusy = savedAddr != null &&
                 (connStatus == ConnectionStatus.CONNECTING || connStatus == ConnectionStatus.DISCONNECTING)
+        val selectedDeviceIsConnectable = savedDevice?.isSupported == true
 
         when {
             // 1. Connection in progress
@@ -131,6 +132,18 @@ fun rememberBluetoothActionButton(
                     sharedViewModel.showSnackbar(
                         message = resources.getString(R.string.snackbar_bluetooth_no_scale_saved),
                         duration = SnackbarDuration.Short
+                    )
+                    navController.navigate(Routes.BLUETOOTH_SETTINGS)
+                }
+            )
+
+            !selectedDeviceIsConnectable -> TopBarAction(
+                icon = Icons.Filled.BluetoothDisabled,
+                contentDescription = resources.getString(R.string.bluetooth_action_device_decoder_unavailable_desc, deviceName),
+                onClick = {
+                    sharedViewModel.showSnackbar(
+                        message = resources.getString(R.string.bluetooth_action_device_decoder_unavailable, deviceName),
+                        duration = SnackbarDuration.Long,
                     )
                     navController.navigate(Routes.BLUETOOTH_SETTINGS)
                 }

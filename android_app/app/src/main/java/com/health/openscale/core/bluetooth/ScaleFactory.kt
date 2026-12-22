@@ -36,6 +36,7 @@ import com.health.openscale.core.bluetooth.scales.ChipseaBleHandler
 import com.health.openscale.core.bluetooth.scales.CustomOpenScaleHandler
 import com.health.openscale.core.bluetooth.scales.DebugGattHandler
 import com.health.openscale.core.bluetooth.scales.DeviceSupport
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.ESCS20MHandler
 import com.health.openscale.core.bluetooth.scales.ExcelvanCF36xHandler
@@ -113,6 +114,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -312,13 +314,17 @@ class ScaleFactory @Inject constructor(
             LogManager.i(TAG, "Developer mode active → routing '$scaleId' to DebugGattHandler. No measurement will be stored.")
             val debug = DebugGattHandler().apply {
                 select(DebugGattHandler.SUPPORT)
-                attachSettings(driverSettingsFor(this))
+                attachSettings(driverSettingsFor(this, address))
             }
             return createModernCommunicator(debug, DebugGattHandler.SUPPORT)
         }
 
         val (handler, model) = session(scaleId, address) ?: run {
-            LogManager.w(TAG, "No handler for scale id '$scaleId'.")
+            LogManager.w(TAG, "No handler for device id '$scaleId'.")
+            return null
+        }
+        if (model.availability != DeviceAvailability.SUPPORTED) {
+            LogManager.i(TAG, "Device '${model.id}' is recognized but its protocol is not implemented.")
             return null
         }
         LogManager.i(TAG, "Handler '${handler.javaClass.simpleName}' for '${model.id}' with linkMode=${model.linkMode}.")
@@ -330,7 +336,7 @@ class ScaleFactory @Inject constructor(
      * configuration UI. No connection is needed: those screens only read and write settings.
      */
     fun handlerFor(scaleId: String?, address: String): ScaleDeviceHandler? =
-        session(scaleId, address)?.first
+        session(scaleId, address)?.takeIf { it.second.availability == DeviceAvailability.SUPPORTED }?.first
 
     private fun session(scaleId: String?, address: String): Pair<ScaleDeviceHandler, DeviceSupport>? {
         val index = handlers.indexOfFirst { handler -> handler.models.any { it.id == scaleId } }
@@ -340,14 +346,23 @@ class ScaleFactory @Inject constructor(
             sessions.getOrPut(model.id to address) {
                 HANDLERS[index]().apply {
                     select(model)
-                    attachSettings(driverSettingsFor(this))
+                    attachSettings(driverSettingsFor(this, address))
                 } to model
             }
         }
     }
 
-    private fun driverSettingsFor(handler: ScaleDeviceHandler) =
-        FacadeDriverSettings(settingsFacade, settingsScope, handler.javaClass.simpleName)
+    private fun driverSettingsFor(handler: ScaleDeviceHandler, address: String): FacadeDriverSettings {
+        val legacyOwner = runBlocking(Dispatchers.IO) {
+            withTimeout(2_000) { settingsFacade.legacyBluetoothDeviceAddress.first() }
+        }
+        return FacadeDriverSettings(
+            settingsFacade,
+            settingsScope,
+            handler.javaClass.simpleName,
+            if (legacyOwner.equals(address, ignoreCase = true)) null else address
+        )
+    }
 
     /**
      * Returns the model of the first handler that claims [device], or null if none does.
@@ -358,7 +373,11 @@ class ScaleFactory @Inject constructor(
      */
     fun identify(device: ScannedDeviceInfo): DeviceSupport? = registry.identify(device)
 
+    fun resolve(device: ScannedDeviceInfo): DeviceSupport? = registry.resolve(device)
+
     fun model(scaleId: String): DeviceSupport? = registry.model(scaleId)
+
+    fun selectableModels(): List<DeviceSupport> = registry.selectableModels()
 }
 
 @Singleton
@@ -375,6 +394,12 @@ class ScaleRegistry @VisibleForTesting internal constructor(
 
     fun identify(device: ScannedDeviceInfo): DeviceSupport? =
         handlers.firstNotNullOfOrNull { it.supportFor(device) }
+
+    fun resolve(device: ScannedDeviceInfo): DeviceSupport? =
+        identify(device) ?: device.manualScaleId?.let(::model)
+
+    fun selectableModels(): List<DeviceSupport> = models.values
+        .sortedWith(compareBy<DeviceSupport> { it.displayName.substringBefore(' ') }.thenBy { it.displayName })
 
     /**
      * Returns the model with the given [scaleId], without any scan data. Null for an id no handler

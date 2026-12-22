@@ -71,7 +71,13 @@ data class DeviceSupport(
     val tuningProfile: TuningProfile = TuningProfile.Balanced,
     val linkMode: LinkMode = LinkMode.CONNECT_GATT,
     val measurementTypes: List<MeasurementType.Key<*>> = emptyList(),
+    val category: DeviceCategory = DeviceCategory.BODY_SCALE,
+    val availability: DeviceAvailability = DeviceAvailability.SUPPORTED,
 )
+
+enum class DeviceCategory { BODY_SCALE, BLOOD_GLUCOSE }
+
+enum class DeviceAvailability { SUPPORTED, RECOGNIZED_NOT_IMPLEMENTED }
 
 /** High-level capabilities a scale might offer. */
 enum class DeviceCapability(

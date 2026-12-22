@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import java.io.File
 import java.lang.reflect.Modifier
 
@@ -50,7 +51,10 @@ class ScaleCatalogTest {
      */
     @Test
     fun `every registered handler is covered by a fixture`() {
-        val registered = ScaleFactory.createHandlers().map { it.javaClass.simpleName }.toSet()
+        val registered = ScaleFactory.createHandlers()
+            .filter { handler -> handler.models.any { it.availability == DeviceAvailability.SUPPORTED } }
+            .map { it.javaClass.simpleName }
+            .toSet()
         val covered = ScaleCatalog.fixtures.mapNotNull { ScaleCatalog.winner(it.device)?.javaClass?.simpleName }.toSet()
 
         assertThat(registered - covered).isEmpty()

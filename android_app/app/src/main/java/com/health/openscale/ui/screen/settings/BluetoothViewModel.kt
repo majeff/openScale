@@ -67,6 +67,7 @@ class BluetoothViewModel @Inject constructor(
 
     val pendingUserInteractionEvent = bt.pendingUserInteractionEvent
     val savedDevice = bt.savedDevice
+    val savedDevices = bt.savedDevices
     val savedDeviceSupport = bt.savedDeviceSupport
 
     val isSmartAssignmentEnabled = settingsFacade.isSmartAssignmentEnabled
@@ -142,7 +143,11 @@ class BluetoothViewModel @Inject constructor(
 
     fun isBluetoothEnabled(): Boolean = bt.isBluetoothEnabled()
 
-    fun saveDeviceAsPreferred(device: ScannedDeviceInfo) = bt.saveAsPreferred(device)
+    suspend fun saveDeviceAsPreferred(device: ScannedDeviceInfo) = bt.saveAsPreferred(device)
+    suspend fun saveDeviceForDebug(device: ScannedDeviceInfo) = bt.saveForDebug(device)
+    fun selectSavedDevice(address: String) = bt.selectSavedDevice(address)
+
+    fun selectableDeviceModels() = bt.selectableDeviceModels()
 
     fun removeSavedDevice() { bt.removeSavedDevice() }
 

@@ -56,6 +56,7 @@ import com.health.openscale.ui.screen.components.AGGREGATION_LEVEL_SUFFIX
 import com.health.openscale.ui.screen.components.CUSTOM_END_DATE_MILLIS_SUFFIX
 import com.health.openscale.ui.screen.components.CUSTOM_START_DATE_MILLIS_SUFFIX
 import com.health.openscale.ui.screen.components.TIME_RANGE_SUFFIX
+import com.health.openscale.ui.screen.overview.MeasurementOverviewCategory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -376,11 +377,20 @@ class SharedViewModel @Inject constructor(
     fun screenFlow(
         screenContextName: String,
         useSmoothing: Boolean = false,
+        measurementCategory: String? = null,
     ): StateFlow<UiState<List<AggregatedMeasurement>>> =
     // Cache key includes useSmoothing — a smoothed and non-smoothed flow for the
         // same screen context are distinct pipelines and must not share the same entry.
-        screenFlowCache.getOrPut("$screenContextName#$useSmoothing") {
-            buildScreenFlow(screenContextName, useSmoothing)
+        screenFlowCache.getOrPut("$screenContextName#$useSmoothing#${measurementCategory.orEmpty()}") {
+            buildScreenFlow(screenContextName, useSmoothing, measurementCategory)
+        }
+
+    private fun categoryFilter(name: String?): ((MeasurementWithValues) -> Boolean)? =
+        name?.let {
+            val category = MeasurementOverviewCategory.fromRoute(it)
+            val predicate: (MeasurementWithValues) -> Boolean =
+                { measurement -> category.matches(measurement.values.map { value -> value.type }) }
+            predicate
         }
 
     /**
@@ -407,6 +417,7 @@ class SharedViewModel @Inject constructor(
     private fun buildScreenFlow(
         screenContextName: String,
         useSmoothing: Boolean,
+        measurementCategory: String?,
     ): StateFlow<UiState<List<AggregatedMeasurement>>> {
         val timeRangeFlow: Flow<Pair<Long?, Long?>> = timeRangeBoundsFlow(screenContextName)
 
@@ -445,6 +456,7 @@ class SharedViewModel @Inject constructor(
                         maxGapDaysFlow       = if (useSmoothing) smoothingMaxGapDays
                         else flowOf(7),
                         aggregationLevelFlow = flowOf(level),
+                        measurementFilter    = categoryFilter(measurementCategory),
                     )
                         .map<List<AggregatedMeasurement>, UiState<List<AggregatedMeasurement>>> {
                             UiState.Success(it)
@@ -588,15 +600,17 @@ class SharedViewModel @Inject constructor(
         startMillis: Long,
         endMillis: Long,
         level: AggregationLevel = AggregationLevel.NONE,
+        measurementCategory: String? = null,
     ): StateFlow<UiState<List<AggregatedMeasurement>>> =
-        drillDownFlowCache.getOrPut("$startMillis-$endMillis-${level.name}") {
-            buildDrillDownFlow(startMillis, endMillis, level)
+        drillDownFlowCache.getOrPut("$startMillis-$endMillis-${level.name}-${measurementCategory.orEmpty()}") {
+            buildDrillDownFlow(startMillis, endMillis, level, measurementCategory)
         }
 
     private fun buildDrillDownFlow(
         startMillis: Long,
         endMillis: Long,
         level: AggregationLevel,
+        measurementCategory: String?,
     ): StateFlow<UiState<List<AggregatedMeasurement>>> =
         selectedUserId.flatMapLatest { uid ->
             if (uid == null) return@flatMapLatest flowOf(UiState.Success(emptyList()))
@@ -612,6 +626,7 @@ class SharedViewModel @Inject constructor(
                 windowFlow           = flowOf(5),
                 maxGapDaysFlow       = flowOf(7),
                 aggregationLevelFlow = flowOf(level),
+                measurementFilter    = categoryFilter(measurementCategory),
             )
                 .map<List<AggregatedMeasurement>, UiState<List<AggregatedMeasurement>>> {
                     UiState.Success(it)

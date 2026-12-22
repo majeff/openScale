@@ -18,6 +18,7 @@
 package com.health.openscale.core.usecase
 
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -27,6 +28,7 @@ import com.health.openscale.core.data.BodyFatFormulaOption
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.User
@@ -105,6 +107,33 @@ class MeasurementCrudUseCasesTest {
         assertThat(id).isGreaterThan(0)
         val values = repo.getValuesForMeasurement(id).first()
         assertThat(values.any { it.typeId == weightId && it.floatValue == 70f }).isTrue()
+    }
+
+    @Test
+    fun editingAnotherValuePreservesSourceAndEditingImportedValueClearsIt() = runBlocking {
+        val pressureId = typeId(MeasurementType.SYSTOLIC_PRESSURE)
+        val diastolicId = typeId(MeasurementType.DIASTOLIC_PRESSURE)
+        val measurement = Measurement(userId = userId, timestamp = 2_000L)
+        val id = repo.insertMeasurement(measurement).toInt()
+        val source = "provider:com.health.openscale.sync/Health Connect Blood Pressure"
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = weightId, floatValue = 70f))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = pressureId, floatValue = 120f, source = source))
+        repo.insertMeasurementValue(MeasurementValue(measurementId = id, typeId = diastolicId, floatValue = 80f, source = source))
+        val current = repo.getValuesForMeasurement(id).first()
+
+        crud.saveMeasurement(measurement.copy(id = id), current.map {
+            if (it.typeId == weightId) it.copy(floatValue = 72f) else it.copy(source = null)
+        }).getOrThrow()
+        val afterWeightEdit = repo.getValuesForMeasurement(id).first()
+        assertThat(afterWeightEdit.single { it.typeId == pressureId }.source).isEqualTo(source)
+        assertThat(afterWeightEdit.single { it.typeId == diastolicId }.source).isEqualTo(source)
+
+        crud.saveMeasurement(measurement.copy(id = id), afterWeightEdit.map {
+            if (it.typeId == pressureId) it.copy(floatValue = 125f) else it
+        }).getOrThrow()
+        val afterPressureEdit = repo.getValuesForMeasurement(id).first()
+        assertThat(afterPressureEdit.single { it.typeId == pressureId }.source).isNull()
+        assertThat(afterPressureEdit.single { it.typeId == diastolicId }.source).isNull()
     }
 
     private suspend fun typeId(key: MeasurementType.Key<*>) =
@@ -259,13 +288,30 @@ class MeasurementCrudUseCasesTest {
         )
     }
 
-    /** The "values" extra of the next sync intent of [mode] sent to the sync app. */
-    private fun nextSyncValues(mode: String): String {
+    private fun nextSyncIntent(mode: String): Intent {
         val shadowApp = Shadows.shadowOf(app)
         while (true) {
             val intent = shadowApp.nextStartedService ?: error("no $mode sync intent was sent")
-            if (intent.getStringExtra("mode") == mode) return intent.getStringExtra("values").orEmpty()
+            if (intent.getStringExtra("mode") == mode) return intent
         }
+    }
+
+    private fun nextSyncValues(mode: String) = nextSyncIntent(mode).getStringExtra("values").orEmpty()
+
+    @Test
+    fun syncEventsWithUnknownTypesRequestSnapshotInsteadOfSendingPartialValues() = runBlocking {
+        installSyncApp()
+        val sync = SyncUseCases(app, MeasurementTypeCrudUseCases(repo, app))
+        val measurement = Measurement(id = 7, userId = userId, timestamp = 4_000L)
+        val values = listOf(
+            MeasurementValue(measurementId = 7, typeId = weightId, floatValue = 70f),
+            MeasurementValue(measurementId = 7, typeId = Int.MAX_VALUE, floatValue = 1f),
+        )
+
+        sync.triggerSyncInsert(measurement, values, "com.health.openscale.sync").getOrThrow()
+        assertThat(nextSyncIntent("changed").hasExtra("values")).isFalse()
+        sync.triggerSyncUpdate(measurement, values, "com.health.openscale.sync").getOrThrow()
+        assertThat(nextSyncIntent("changed").hasExtra("values")).isFalse()
     }
 
     @Test
@@ -286,6 +332,24 @@ class MeasurementCrudUseCasesTest {
             listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 80f)),
         ).getOrThrow()
         assertThat(nextSyncValues("update")).contains("\"identity\":\"builtin.bmi\"")
+    }
+
+    @Test
+    fun saveMeasurement_syncIntentsPreserveSourceOnInsertAndUpdate() = runBlocking {
+        installSyncApp()
+        val source = MeasurementSource.Ble("test.scale")
+        val id = crud.saveMeasurement(
+            Measurement(userId = userId, timestamp = 4_000L, source = source),
+            listOf(MeasurementValue(measurementId = 0, typeId = weightId, floatValue = 70f)),
+        ).getOrThrow()
+        assertThat(nextSyncIntent("insert").getStringExtra("source")).isEqualTo("ble:test.scale")
+
+        val weightValueId = repo.getValuesForMeasurement(id).first().first { it.typeId == weightId }.id
+        crud.saveMeasurement(
+            Measurement(id = id, userId = userId, timestamp = 4_000L, source = source),
+            listOf(MeasurementValue(id = weightValueId, measurementId = id, typeId = weightId, floatValue = 71f)),
+        ).getOrThrow()
+        assertThat(nextSyncIntent("update").getStringExtra("source")).isEqualTo("ble:test.scale")
     }
 
     @Test

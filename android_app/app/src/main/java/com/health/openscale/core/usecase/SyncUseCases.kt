@@ -28,6 +28,7 @@ import com.health.openscale.core.data.MeasurementValue
 import com.health.openscale.core.data.UnitType
 import com.health.openscale.core.utils.ConverterUtils
 import com.health.openscale.core.utils.LogManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -76,6 +77,7 @@ class SyncUseCases @Inject constructor(
             putExtra("id", measurement.id)
             putExtra("userId", measurement.userId)
             putExtra("date", measurement.timestamp)
+            putExtra("source", measurement.source.encode())
             putGenericValues(values)
         }
         startSyncService(pkgName, intent)
@@ -101,6 +103,7 @@ class SyncUseCases @Inject constructor(
             putExtra("id", measurement.id)
             putExtra("userId", measurement.userId)
             putExtra("date", measurement.timestamp)
+            putExtra("source", measurement.source.encode())
             putGenericValues(values)
         }
         startSyncService(pkgName, intent)
@@ -231,9 +234,15 @@ class SyncUseCases @Inject constructor(
      * custom without knowing openScale's enums.
      */
     private suspend fun Intent.putGenericValues(values: List<MeasurementValue>) {
-        val typesById = runCatching { measurementTypeUseCases.getAll() }.getOrNull()
-            ?.associateBy { it.id } ?: return
-        putExtra("values", GenericValueJson.build(values, typesById))
+        try {
+            val typesById = measurementTypeUseCases.getAll().associateBy { it.id }
+            putExtra("values", GenericValueJson.build(values, typesById))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LogManager.e("SyncUseCases", "Failed to build sync values; requesting a fresh snapshot", e)
+            putExtra("mode", "changed")
+        }
     }
 
     private companion object {
@@ -257,17 +266,50 @@ class SyncUseCases @Inject constructor(
  */
 object GenericValueJson {
 
+    /**
+     * Clinical inbound values use canonical UCUM units. An omitted unit remains valid for older
+     * API v3/v4 senders, but an explicitly different unit must not be interpreted as canonical.
+     */
+    fun validateClinicalValues(json: String) {
+        val entries = try {
+            JSONArray(json)
+        } catch (e: org.json.JSONException) {
+            throw IllegalArgumentException("Invalid generic measurement JSON", e)
+        }
+        for (i in 0 until entries.length()) {
+            val entry = entries.optJSONObject(i)
+                ?: throw IllegalArgumentException("Generic measurement entry $i must be an object")
+            val expected = when (entry.optString("identity")) {
+                MeasurementType.SYSTOLIC_PRESSURE.identity, MeasurementType.DIASTOLIC_PRESSURE.identity -> "mm[Hg]"
+                MeasurementType.BLOOD_GLUCOSE.identity, MeasurementType.URIC_ACID.identity -> "mg/dL"
+                else -> continue
+            }
+            require(!entry.has("unit") || entry.optString("unit") == expected) {
+                "Clinical measurement ${entry.optString("identity")} requires canonical unit $expected"
+            }
+            val value = entry.optDouble("value", Double.NaN)
+            require(value.isFinite() && value.toFloat().let { it.isFinite() && it > 0f }) {
+                "Clinical measurement ${entry.optString("identity")} requires a finite positive value"
+            }
+        }
+    }
+
     fun build(values: List<MeasurementValue>, typesById: Map<Int, MeasurementType>): String {
         val arr = JSONArray()
+        val identities = HashSet<String>()
         for (v in values) {
-            val type = typesById[v.typeId] ?: continue
+            val type = requireNotNull(typesById[v.typeId]) { "Missing measurement type ${v.typeId}" }
             if (type.inputType == InputFieldType.IMAGE) continue
+            require(type.identity.isNotBlank() && identities.add(type.identity)) {
+                "Missing or duplicate measurement type identity"
+            }
             val obj = JSONObject()
             obj.put("identity", type.identity)
             obj.put("name", type.name ?: MeasurementType.identityColumnKey(type.identity))
             obj.put("unit", ucumCode(type.unit))
             obj.put("inputType", type.inputType.name)
             obj.put("isDerived", type.isDerived)
+            v.source?.let { obj.put("source", it) }
             when (type.inputType) {
                 InputFieldType.FLOAT, InputFieldType.INT -> {
                     val raw = v.floatValue ?: v.intValue?.toFloat()
@@ -338,6 +380,8 @@ object GenericValueJson {
     fun canonicalUnit(u: UnitType): UnitType = when (u) {
         UnitType.LB, UnitType.ST -> UnitType.KG
         UnitType.INCH -> UnitType.CM
+        UnitType.GLUCOSE_MMOL_L -> UnitType.GLUCOSE_MG_DL
+        UnitType.URIC_ACID_UMOL_L -> UnitType.URIC_ACID_MG_DL
         else -> u
     }
 
@@ -349,6 +393,9 @@ object GenericValueJson {
         UnitType.KCAL -> "kcal"
         UnitType.BPM -> "/min"
         UnitType.OHM -> "Ohm"
+        UnitType.MMHG -> "mm[Hg]"
+        UnitType.GLUCOSE_MG_DL, UnitType.GLUCOSE_MMOL_L,
+        UnitType.URIC_ACID_MG_DL, UnitType.URIC_ACID_UMOL_L -> "mg/dL"
         UnitType.NONE -> ""
     }
 }

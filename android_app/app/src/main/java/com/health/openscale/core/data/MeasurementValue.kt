@@ -48,4 +48,5 @@ data class MeasurementValue(
     val textValue: String? = null,
     val dateValue: Long? = null,
     val inherited: Boolean = false,
+    val source: String? = null,
 )

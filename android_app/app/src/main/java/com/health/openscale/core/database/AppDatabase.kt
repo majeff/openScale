@@ -45,7 +45,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext ctx: Context): AppDatabase =
         Room.databaseBuilder(ctx, AppDatabase::class.java, AppDatabase.Companion.DATABASE_NAME)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
             .build()
 
     @Provides
@@ -72,7 +72,7 @@ object DatabaseModule {
         MeasurementValue::class,
         MeasurementType::class,
     ],
-    version = 21,
+    version = 24,
     exportSchema = true
 )
 @TypeConverters(DatabaseConverters::class)
@@ -86,6 +86,31 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "openScale.db"
+    }
+}
+
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE MeasurementValue ADD COLUMN `source` TEXT")
+    }
+}
+
+val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val key = MeasurementType.GLUCOSE_MEAL_CONTEXT
+        db.execSQL(
+            "INSERT INTO MeasurementType " +
+                "(`identity`, `name`, `color`, `icon`, `unit`, `inputType`, `displayOrder`, " +
+                "`isDerived`, `isEnabled`, `isPinned`, `isOnRightYAxis`, `isInternal`) " +
+                "SELECT ?, NULL, ?, ?, ?, ?, COALESCE((SELECT MAX(`displayOrder`) FROM MeasurementType), 0) + 1, " +
+                "?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM MeasurementType WHERE `identity` = ?)",
+            arrayOf<Any?>(
+                key.identity, key.defaultColor, key.defaultIcon.name, key.defaultUnit.name, key.inputType.name,
+                if (key.isDerived) 1 else 0, if (key.defaultEnabled) 1 else 0,
+                if (key.defaultPinned) 1 else 0, if (key.defaultOnRightYAxis) 1 else 0,
+                if (key.isInternal) 1 else 0, key.identity,
+            )
+        )
     }
 }
 
@@ -914,5 +939,30 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
 val MIGRATION_20_21 = object : Migration(20, 21) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE User ADD COLUMN `isAsian` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        listOf(
+            MeasurementType.SYSTOLIC_PRESSURE,
+            MeasurementType.DIASTOLIC_PRESSURE,
+            MeasurementType.BLOOD_GLUCOSE,
+            MeasurementType.URIC_ACID,
+        ).forEach { key ->
+            db.execSQL(
+                "INSERT INTO MeasurementType " +
+                    "(`identity`, `name`, `color`, `icon`, `unit`, `inputType`, `displayOrder`, " +
+                    "`isDerived`, `isEnabled`, `isPinned`, `isOnRightYAxis`, `isInternal`) " +
+                    "SELECT ?, NULL, ?, ?, ?, ?, COALESCE((SELECT MAX(`displayOrder`) FROM MeasurementType), 0) + 1, " +
+                    "?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM MeasurementType WHERE `identity` = ?)",
+                arrayOf<Any?>(
+                    key.identity, key.defaultColor, key.defaultIcon.name, key.defaultUnit.name, key.inputType.name,
+                    if (key.isDerived) 1 else 0, if (key.defaultEnabled) 1 else 0,
+                    if (key.defaultPinned) 1 else 0, if (key.defaultOnRightYAxis) 1 else 0,
+                    if (key.isInternal) 1 else 0, key.identity,
+                )
+            )
+        }
     }
 }

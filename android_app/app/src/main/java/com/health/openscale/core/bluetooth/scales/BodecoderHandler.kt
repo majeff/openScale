@@ -24,7 +24,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class BodecoderHandler : ScaleDeviceHandler() {
+open class BodecoderHandler : ScaleDeviceHandler() {
     internal enum class Model { CHL818, PORTABLE }
 
     private val service = uuid16(0xFFB0)
@@ -69,12 +69,24 @@ class BodecoderHandler : ScaleDeviceHandler() {
 
     private fun process(packet: BodecoderProtocol.Packet, user: ScaleUser) {
         logD("Bodecoder packet status=0x%02X rely=%d checksum=%s".format(packet.status, packet.rely.size, packet.sumOk))
+        if (!packet.sumOk) {
+            logE("Bodecoder checksum failed for status 0x%02X; keeping the active session".format(packet.status))
+            return
+        }
+        if (step != Step.IDLE && isPortable() && packet.status == STATUS_RESULT) {
+            processResult(packet, user)
+            return
+        }
         when (step) {
-            Step.DEVICE_INFO -> if (packet.status == STATUS_OK) {
-                step = Step.PROFILE
-                send(BodecoderProtocol.bodyProfile(user, portable = isPortable()), "profile")
-                armTimeout(35_000, "profile")
-            } else fail("device info", packet.status)
+            Step.DEVICE_INFO -> when {
+                packet.status == STATUS_OK -> {
+                    step = Step.PROFILE
+                    send(BodecoderProtocol.bodyProfile(user, portable = isPortable()), "profile")
+                    armTimeout(35_000, "profile")
+                }
+                isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
+                else -> fail("device info", packet.status)
+            }
 
             Step.PROFILE -> when {
                 packet.status == STATUS_OK -> {
@@ -131,20 +143,31 @@ class BodecoderHandler : ScaleDeviceHandler() {
                         delay(if (isPortable()) 4_000 else 0)
                         if (step == Step.BIA_START) {
                             step = Step.RESULT
-                            armTimeout(20_000, "BIA result")
+                            armTimeout(if (isPortable()) 60_000 else 20_000, "BIA result")
                         }
                     }
                 }
                 packet.status == STATUS_RESULT -> processResult(packet, user)
+                // 原廠 Bodecoder 3.0.4 的 SE208 狀態機會忽略 0x02 而不重送或切換狀態。
+                // 此處將它視為非終止的等待狀態，使延遲的 0x14 結果仍可被處理。
+                isPortable() && packet.status == STATUS_RESULT_PENDING -> {
+                    logD("BIA result pending (status 0x02); keeping the session open")
+                    armTimeout(60_000, "BIA result")
+                }
                 isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
                 else -> fail("BIA start", packet.status)
             }
 
-            Step.RESULT -> if (packet.status == STATUS_RESULT) {
-                processResult(packet, user)
-            } else if (isPortable() && isWeightStatus(packet.status)) {
-                logIntermediate(packet)
-            } else fail("result", packet.status)
+            Step.RESULT -> when {
+                packet.status == STATUS_RESULT -> processResult(packet, user)
+                isPortable() && isWeightStatus(packet.status) -> logIntermediate(packet)
+                // 0x02 的處理理由同上方 Step.BIA_START。
+                isPortable() && packet.status == STATUS_RESULT_PENDING -> {
+                    logD("BIA result pending (status 0x02); keeping the result window open")
+                    armTimeout(60_000, "BIA result")
+                }
+                else -> fail("result", packet.status)
+            }
 
             Step.IDLE -> Unit
         }
@@ -234,6 +257,7 @@ class BodecoderHandler : ScaleDeviceHandler() {
                 if (isPortable()) send(BodecoderProtocol.testingExit(), "measurement exit")
                 else sendModificationTime()
                 step = Step.IDLE
+                requestDisconnect()
             }
         }
     }
@@ -244,6 +268,10 @@ class BodecoderHandler : ScaleDeviceHandler() {
         cancelTimers()
         if (isPortable()) send(BodecoderProtocol.testingExit(), "measurement exit")
         else sendModificationTime()
+        scope.launch {
+            delay(300)
+            requestDisconnect()
+        }
     }
 
     private fun resetSession() {
@@ -276,6 +304,7 @@ class BodecoderHandler : ScaleDeviceHandler() {
         private const val STATUS_WEIGHT_FINAL = 0x13
         private const val STATUS_RESULT = 0x14
         private const val STATUS_BIA_STARTED = 0x16
+        private const val STATUS_RESULT_PENDING = 0x02
 
         private val CAPABILITIES = setOf(
             DeviceCapability.BODY_COMPOSITION,

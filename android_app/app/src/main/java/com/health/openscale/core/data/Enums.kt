@@ -383,6 +383,11 @@ enum class UnitType(val displayName: String) {
     KCAL("kcal"),
     BPM("bpm"),
     OHM("Ω"),
+    MMHG("mmHg"),
+    GLUCOSE_MG_DL("mg/dL"),
+    GLUCOSE_MMOL_L("mmol/L"),
+    URIC_ACID_MG_DL("mg/dL"),
+    URIC_ACID_UMOL_L("µmol/L"),
     NONE("");
 
     fun isWeightUnit(): Boolean {
@@ -397,6 +402,8 @@ enum class UnitType(val displayName: String) {
     fun convertibleUnits(): List<UnitType> = when {
         isWeightUnit() -> listOf(KG, LB, ST)
         this == CM || this == INCH -> listOf(CM, INCH)
+        this == GLUCOSE_MG_DL || this == GLUCOSE_MMOL_L -> listOf(GLUCOSE_MG_DL, GLUCOSE_MMOL_L)
+        this == URIC_ACID_MG_DL || this == URIC_ACID_UMOL_L -> listOf(URIC_ACID_MG_DL, URIC_ACID_UMOL_L)
         else -> listOf(this)
     }
 

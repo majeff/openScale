@@ -185,13 +185,18 @@ class MigrationTest {
 
         assertThat(measurements.map { it.measurement.source }).containsExactly(MeasurementSource.Unknown)
         assertThat(measurements.single().values.map { it.value.inherited }).doesNotContain(true)
+        assertThat(measurements.single().values.map { it.value.source }).containsExactlyElementsIn(
+            List(measurements.single().values.size) { null }
+        )
 
         val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
         val source = types.single { it.identity == MeasurementType.SOURCE.identity }
         assertThat(source.inputType).isEqualTo(InputFieldType.SOURCE)
         assertThat(source.isEnabled).isTrue()
         assertThat(source.isPinned).isFalse()
-        assertThat(source.displayOrder).isEqualTo(types.maxOf { it.displayOrder })
+        assertThat(source.displayOrder).isLessThan(
+            types.single { it.identity == MeasurementType.SYSTOLIC_PRESSURE.identity }.displayOrder
+        )
     }
 
     /** MIGRATION_19_20 adds the user's own normal ranges; no type has any yet. */
@@ -208,5 +213,37 @@ class MigrationTest {
 
         assertThat(types).isNotEmpty()
         assertThat(types.map { it.evaluationOverride }.toSet()).containsExactly(null)
+    }
+
+    @Test
+    fun migration21To22_addsClinicalTypesOnceWithoutRemovingExistingTypes(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val types = RoomTestSupport.repositoryFor(opened).getAllMeasurementTypes().first()
+
+        listOf(
+            MeasurementType.WEIGHT, MeasurementType.SYSTOLIC_PRESSURE,
+            MeasurementType.DIASTOLIC_PRESSURE, MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID
+        ).forEach { key -> assertThat(types.count { it.identity == key.identity }).isEqualTo(1) }
+    }
+
+    @Test
+    fun migration22To23_addsMealContextWithoutRemovingExistingData(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val repo = RoomTestSupport.repositoryFor(opened)
+        val types = repo.getAllMeasurementTypes().first()
+        val meal = types.single { it.key == MeasurementType.GLUCOSE_MEAL_CONTEXT }
+        assertThat(meal.inputType).isEqualTo(InputFieldType.TEXT)
+        assertThat(meal.isEnabled).isTrue()
+        assertThat(repo.getMeasurementsWithValuesForUser(1).first()).isNotEmpty()
     }
 }
