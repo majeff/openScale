@@ -31,8 +31,8 @@ openScale 是開放原始碼的體重與身體數據紀錄工具，可顯示圖�
 - 首頁分類及各分類圖表正在開發；分類彙總會先篩選原始紀錄，再計算平均與筆數，畫面仍待實機驗證。
 - 血糖單位為 mg/dL 或 mmol/L；尿酸單位為 mg/dL 或 µmol/L。血壓、血糖及尿酸數值不會自動沿用到下一筆量測。
 - Bodecoder SE208 可處理延遲的 `0x14` 組成結果，並將 `0x02` 視為非終止的等待狀態。
-- Sinocare EA19／EA26 Pro 僅辨識裝置與 `53 4E` 封包框架，尚未實作血糖欄位、歷史指令或量測解碼。Yuwell GU100 目前未有可用的 UUID、歷史指令與實機結果 frame，尚未實作專用處理器。
-- Health Connect 同步由另外安裝的 openScale-sync 提供；目前支援血壓雙向與血糖匯出，尿酸仍只保留在 openScale。
+- Sinocare EA19／EA26 Pro 與 Yuwell GU100 不在本分支提供藍牙整合。EA19／EA26 的 `53 4E` framing 證據與 diagnostic parser 保留作未來擴充點，但不顯示為可選裝置，也不宣稱可讀血糖。
+- 本階段目標由另外安裝的 openScale-sync 透過 Health Connect 同步並顯示血壓／血糖；尿酸仍只保留在 openScale。
 
 跨程式匯入以標準單位傳輸血壓（`mm[Hg]`）、血糖及尿酸（`mg/dL`），數值須為有限正數，再依使用者設定轉換顯示。為相容舊版，輸入可不帶單位；若明確指定其他單位則會拒絕，避免錯誤解讀數值。
 
@@ -51,7 +51,7 @@ openScale 是開放原始碼的體重與身體數據紀錄工具，可顯示圖�
 
 應用程式沒有廣告；定位權限用於尋找藍牙體脂計，不使用藍牙時可不授權。openScale 本身不會將資料傳送到雲端。若要與外部服務同步，需要另行安裝 openScale-sync。
 
-Health Connect 是裝置上的資料交換層，不等於 Google 雲端備份。openScale-sync 已提供 Google Drive 備份功能，但需另行授權，且僅能存取 Drive 的隱藏應用程式資料夾；備份依使用者、類別及年份分割。
+Health Connect 是裝置上的資料交換層，不等於雲端備份。openScale-sync 的資料夾備份透過 Android 系統目錄選取器讓使用者選定位置，可為本機或已安裝雲端 App 提供的資料夾；不需要 Google OAuth，且只存取所選資料夾。備份依使用者、類別及年份分割。
 
 ## 問題、貢獻與贊助
 

@@ -3,6 +3,7 @@ package com.health.openscale.core.service
 import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DeviceCategory
+import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.ScaleRegistry
 import com.health.openscale.core.bluetooth.ScaleFactory
 import com.health.openscale.R
@@ -29,10 +30,17 @@ class ScannedDeviceInfoTest {
 
     @Test
     fun unavailableClinicalDecoderHasSpecificMessage() {
-        val registry = ScaleRegistry(ScaleFactory.createHandlers())
+        val model = DeviceSupport(
+            id = "future.clinical_meter",
+            displayName = "Future clinical meter",
+            capabilities = emptySet(),
+            implemented = emptySet(),
+            category = DeviceCategory.BLOOD_GLUCOSE,
+            availability = DeviceAvailability.RECOGNIZED_NOT_IMPLEMENTED,
+        )
         val device = ScannedDeviceInfo("SN-612345", "AA:BB:CC:DD:EE:FF", -50, emptyList(), null)
-            .copy(manualScaleId = "sinocare.ea19")
-        val failure = BleConnector.unavailableCommunicatorFailure(registry.model("sinocare.ea19"), device)
+            .copy(manualScaleId = model.id)
+        val failure = BleConnector.unavailableCommunicatorFailure(model, device)
 
         assertThat(failure.messageResId).isEqualTo(R.string.bluetooth_connector_recognized_decoder_unavailable)
         assertThat(failure.message).contains("not implemented yet")

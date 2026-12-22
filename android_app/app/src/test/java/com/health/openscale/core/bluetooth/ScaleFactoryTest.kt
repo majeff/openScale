@@ -23,7 +23,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.health.openscale.core.bluetooth.scales.DrTrustSSW532Handler
 import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DeviceCategory
-import com.health.openscale.core.bluetooth.scales.SinocareGlucoseHandler
 import com.health.openscale.core.bluetooth.scales.EtekcityESF551Handler
 import com.health.openscale.core.bluetooth.scales.EtekcityFit8SHandler
 import com.health.openscale.core.bluetooth.scales.EufyC20Handler
@@ -165,37 +164,28 @@ class ScaleFactoryTest {
     }
 
     @Test
-    fun `Sinocare glucose models are manually selectable`() {
+    fun `Sinocare glucose model ids remain reserved but are not registered`() {
         val registry = ScaleRegistry(ScaleFactory.createHandlers())
-        listOf(
-            "sinocare.ea19" to "Sinocare EA19",
-            "sinocare.ea26_pro" to "Sinocare EA26 Pro"
-        ).forEach { (id, displayName) ->
-            val model = registry.resolve(device("SN-serial").copy(manualScaleId = id))
-            assertThat(model?.id).isEqualTo(id)
-            assertThat(model?.displayName).isEqualTo(displayName)
-            assertThat(model?.category).isEqualTo(DeviceCategory.BLOOD_GLUCOSE)
-            assertThat(model?.availability).isEqualTo(DeviceAvailability.RECOGNIZED_NOT_IMPLEMENTED)
+        listOf("sinocare.ea19", "sinocare.ea26_pro").forEach { id ->
+            assertThat(registry.model(id)).isNull()
+            assertThat(registry.resolve(device("SN-serial").copy(manualScaleId = id))).isNull()
         }
     }
 
     @Test
     fun `manual model resolves only when automatic identification is absent`() {
         val registry = ScaleRegistry(ScaleFactory.createHandlers())
-        val generic = device("unknown").copy(manualScaleId = "sinocare.ea19")
-        val automatic = device("Weight Scale").copy(manualScaleId = "sinocare.ea19")
+        val generic = device("unknown").copy(manualScaleId = "bodecoder.se208")
+        val automatic = device("Weight Scale").copy(manualScaleId = "bodecoder.se208")
 
-        assertThat(registry.resolve(generic)?.id).isEqualTo("sinocare.ea19")
+        assertThat(registry.resolve(generic)?.id).isEqualTo("bodecoder.se208")
         assertThat(registry.resolve(automatic)?.id).isEqualTo("sinocare.weight_scale")
     }
 
     @Test
-    fun `manual Sinocare glucose model cannot be routed to the body scale handler`() {
+    fun `retired Sinocare glucose ids cannot be routed to the body scale handler`() {
         val registry = ScaleRegistry(ScaleFactory.createHandlers())
-        val model = registry.resolve(device("SN-612345").copy(manualScaleId = "sinocare.ea19"))
-
-        assertThat(model?.id).isEqualTo("sinocare.ea19")
-        assertThat(model).isEqualTo(SinocareGlucoseHandler.EA19)
+        assertThat(registry.resolve(device("SN-612345").copy(manualScaleId = "sinocare.ea19"))).isNull()
     }
 
     // --- Ordering ---------------------------------------------------------------------------
@@ -641,8 +631,6 @@ class ScaleFactoryTest {
             "sanitas.sbf73",
             "scaleup.scale",
             "senssun.fat",
-            "sinocare.ea19",
-            "sinocare.ea26_pro",
             "sinocare.weight_scale",
             "soehnle.shape",
             "swan.deci_kg",

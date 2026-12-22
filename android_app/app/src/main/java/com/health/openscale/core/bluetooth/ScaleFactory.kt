@@ -39,7 +39,6 @@ import com.health.openscale.core.bluetooth.scales.DeviceSupport
 import com.health.openscale.core.bluetooth.scales.DeviceAvailability
 import com.health.openscale.core.bluetooth.scales.DigooDGSO38HHandler
 import com.health.openscale.core.bluetooth.scales.ESCS20MHandler
-import com.health.openscale.core.bluetooth.scales.SinocareGlucoseHandler
 import com.health.openscale.core.bluetooth.scales.ExcelvanCF36xHandler
 import com.health.openscale.core.bluetooth.scales.ExingtechY1Handler
 import com.health.openscale.core.bluetooth.scales.EufyC20Handler
@@ -179,7 +178,6 @@ class ScaleFactory @Inject constructor(
             ::SanitasSbf72Handler,
             ::StandardBeurerSanitasHandler,
             ::SoehnleHandler,
-            ::SinocareGlucoseHandler,
             ::SinocareHandler,
             ::SenssunHandler,
             ::RenphoHandler,

@@ -37,14 +37,12 @@ Glucose supports mg/dL and mmol/L; uric acid supports mg/dL and µmol/L. These r
 carried forward to the next measurement.
 
 Bodecoder SE208 handles delayed `0x14` composition results and treats `0x02` as a
-non-terminal pending status. Sinocare EA19/EA26 Pro currently exposes only device recognition
-and `53 4E` frame validation; glucose fields, history commands and reading decoding are not
-implemented. Yuwell GU100 has no dedicated handler yet because verified UUIDs, history commands
-and result frames are unavailable.
+non-terminal pending status. Sinocare EA19/EA26 Pro and Yuwell GU100 are not integrated in this
+branch. The proven Sinocare `53 4E` framing and diagnostic parser are retained as future extension
+points, but these meters are not selectable and no glucose decoding is claimed.
 
-Health Connect synchronization is provided by the separately installed openScale-sync app.
-It currently supports two-way blood-pressure sync and glucose export; uric acid remains local
-to openScale. The overview categories and charts are in development: category aggregation
+The current target is blood-pressure and blood-glucose synchronization and display through the
+separately installed openScale-sync and Health Connect; uric acid remains local to openScale. The overview categories and charts are in development: category aggregation
 filters raw measurements before calculating averages and counts. The UI has not yet been tested
 on a device.
 
@@ -78,7 +76,7 @@ This app has no ads and requests no unnecessary permissions. The location permis
 
 openScale doesn't send any data to a cloud and not having permission to access the internet is a strong guarantee of that.
 
-If you want to synchronize your openScale measurements with external services, you can install [openScale sync](https://github.com/oliexdev/openScale-sync). Health Connect is a device-local data exchange layer, not cloud backup. This fork's openScale-sync also provides Google Drive backup, requiring separate authorization and access limited to Drive's hidden app-data folder.
+If you want to synchronize your openScale measurements with external services, you can install [openScale sync](https://github.com/oliexdev/openScale-sync). Health Connect is a device-local data exchange layer, not cloud backup. This fork's openScale-sync can write backups through Android's folder picker to a local folder or a storage provider exposed by an installed cloud app; it requires no Google OAuth and accesses only the selected folder.
 
 # Questions & Issues :thinking:
 
