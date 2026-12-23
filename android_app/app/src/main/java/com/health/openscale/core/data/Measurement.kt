@@ -37,6 +37,12 @@ data class Measurement(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val userId: Int,
     val timestamp: Long = System.currentTimeMillis(),
+    /** interval/session 的結束時間；instant record 為 null。 */
+    val endTimestamp: Long? = null,
+    /** 原始 record 的時間語意；日彙總只在查詢與 UI 層產生。 */
+    val recordKind: MeasurementRecordKind = MeasurementRecordKind.INSTANT,
     /** Where the measurement came from; kept when it is edited. */
     val source: MeasurementSource = MeasurementSource.Unknown,
 )
+
+enum class MeasurementRecordKind { INSTANT, INTERVAL, SESSION }

@@ -23,6 +23,7 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.MeasurementRecordKind
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.testutil.RoomTestSupport
@@ -229,6 +230,21 @@ class MigrationTest {
             MeasurementType.WEIGHT, MeasurementType.SYSTOLIC_PRESSURE,
             MeasurementType.DIASTOLIC_PRESSURE, MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID
         ).forEach { key -> assertThat(types.count { it.identity == key.identity }).isEqualTo(1) }
+    }
+
+    @Test
+    fun migration24To25_marksExistingMeasurementsAsInstantWithoutEndTime(): Unit = runBlocking {
+        val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
+        dbFile.parentFile?.mkdirs()
+        if (dbFile.exists()) dbFile.delete()
+        RoomTestSupport.writeV16Database(dbFile)
+
+        val opened = RoomTestSupport.onDisk(context).also { db = it }
+        val measurement = RoomTestSupport.repositoryFor(opened)
+            .getMeasurementsWithValuesForUser(1).first().single().measurement
+
+        assertThat(measurement.recordKind).isEqualTo(MeasurementRecordKind.INSTANT)
+        assertThat(measurement.endTimestamp).isNull()
     }
 
     @Test
