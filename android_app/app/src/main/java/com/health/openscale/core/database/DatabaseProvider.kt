@@ -27,6 +27,7 @@ import android.net.Uri
 import com.health.openscale.BuildConfig
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementRecordKind
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
@@ -72,6 +73,8 @@ class DatabaseProvider : ContentProvider() {
     object MeasurementColumns {
         const val _ID = "_ID"
         const val DATETIME = "datetime"
+        const val END_TIMESTAMP = "end_timestamp"
+        const val RECORD_KIND = "record_kind"
         const val WEIGHT = "weight"
         const val BODY_FAT = "fat"
         const val WATER = "water"
@@ -173,6 +176,8 @@ class DatabaseProvider : ContentProvider() {
                         val defaultMeasurementProjection = arrayOf(
                             MeasurementColumns._ID,
                             MeasurementColumns.DATETIME,
+                            MeasurementColumns.END_TIMESTAMP,
+                            MeasurementColumns.RECORD_KIND,
                             MeasurementColumns.VALUES_JSON,
                             MeasurementColumns.SOURCE
                         )
@@ -187,6 +192,8 @@ class DatabaseProvider : ContentProvider() {
                                 when (column) {
                                     MeasurementColumns._ID -> measurement.id
                                     MeasurementColumns.DATETIME -> measurement.timestamp
+                                    MeasurementColumns.END_TIMESTAMP -> measurement.endTimestamp
+                                    MeasurementColumns.RECORD_KIND -> measurement.recordKind.name
                                     MeasurementColumns.VALUES_JSON -> GenericValueJson.build(
                                         mcv.values.map { it.value },
                                         mcv.values.associate { it.type.id to it.type }
@@ -241,6 +248,14 @@ class DatabaseProvider : ContentProvider() {
                     return null
                 }
                 values.getAsString(MeasurementColumns.VALUES_JSON)?.let(GenericValueJson::validateClinicalValues)
+                val recordKind = values.getAsString(MeasurementColumns.RECORD_KIND)?.let {
+                    runCatching { MeasurementRecordKind.valueOf(it) }.getOrNull()
+                } ?: MeasurementRecordKind.INSTANT
+                val endTimestamp = values.getAsLong(MeasurementColumns.END_TIMESTAMP)
+                if (recordKind != MeasurementRecordKind.INSTANT && (endTimestamp == null || endTimestamp < datetime)) {
+                    LogManager.e(TAG, "Cannot insert $recordKind measurement with invalid end time. datetime=$datetime, end=$endTimestamp")
+                    return null
+                }
 
                 // Assume incoming weight is in the base unit (KG).
                 val weightFromProviderInKg = values.getAsFloat(MeasurementColumns.WEIGHT)
@@ -259,6 +274,8 @@ class DatabaseProvider : ContentProvider() {
                     // id = 0, // Room will generate this if it's an AutoGenerate PrimaryKey
                     userId = userIdFromUri,
                     timestamp = datetime,
+                    endTimestamp = endTimestamp,
+                    recordKind = recordKind,
                     source = MeasurementSource.Provider(callingPackage ?: "unknown", values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() })
                 )
                 val valueSource = values.getAsString(MeasurementColumns.SOURCE)?.takeIf { it.isNotBlank() }
@@ -383,6 +400,17 @@ class DatabaseProvider : ContentProvider() {
                     return 0
                 }
                 values.getAsString(MeasurementColumns.VALUES_JSON)?.let(GenericValueJson::validateClinicalValues)
+                val recordKind = values.getAsString(MeasurementColumns.RECORD_KIND)?.let {
+                    runCatching { MeasurementRecordKind.valueOf(it) }.getOrNull()
+                }
+                val endTimestamp = values.getAsLong(MeasurementColumns.END_TIMESTAMP)
+                val hasRecordTiming = values.containsKey(MeasurementColumns.RECORD_KIND) ||
+                    values.containsKey(MeasurementColumns.END_TIMESTAMP)
+                if (recordKind != null && recordKind != MeasurementRecordKind.INSTANT &&
+                    (endTimestamp == null || endTimestamp < datetimeToUpdate)) {
+                    LogManager.e(TAG, "Cannot update $recordKind measurement with invalid end time")
+                    return 0
+                }
 
                 // Assume incoming values are in base units (kg, %).
                 val weightFromProviderInKg = values.getAsFloat(MeasurementColumns.WEIGHT)
@@ -409,7 +437,17 @@ class DatabaseProvider : ContentProvider() {
                         }
 
                         val measurementToUpdate = existingMeasurementWithValues.measurement
-                        var anyChangeMade = false
+                        var anyChangeMade = if (hasRecordTiming) {
+                            val updated = measurementToUpdate.copy(
+                                endTimestamp = if (values.containsKey(MeasurementColumns.END_TIMESTAMP)) endTimestamp
+                                    else measurementToUpdate.endTimestamp,
+                                recordKind = recordKind ?: measurementToUpdate.recordKind
+                            )
+                            if (updated != measurementToUpdate) {
+                                databaseRepository.updateMeasurement(updated)
+                                true
+                            } else false
+                        } else false
 
                         // Helper to update a value, converting from base unit to user's configured unit.
                         suspend fun processValueUpdate(
