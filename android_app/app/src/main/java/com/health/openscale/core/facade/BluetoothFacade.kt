@@ -231,16 +231,12 @@ class BluetoothFacadeImpl @Inject constructor(
     override fun connectToSavedDevice() {
         autoConnectJob?.cancel()
         autoConnectJob = scope.launch {
-            connectFirstAvailableSavedDevice()
+            connectAllSavedDevices()
         }
     }
 
     private suspend fun connectDevice(dev: ScannedDeviceInfo): Job? {
-        val already = (connectionStatus.value == ConnectionStatus.CONNECTED ||
-                connectionStatus.value == ConnectionStatus.CONNECTING ||
-                connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING) &&
-                connectedDeviceAddress.value == dev.address
-        if (already) return null
+        if (connection.isActive(dev.address)) return null
 
         val developerMode = settingsFacade.developerModeEnabled.first()
         val model = scaleFactory.resolve(dev)
@@ -258,48 +254,31 @@ class BluetoothFacadeImpl @Inject constructor(
     override fun attemptAutoConnectToSavedDevice() {
         autoConnectJob?.cancel()
         autoConnectJob = scope.launch {
-            connectFirstAvailableSavedDevice()
+            connectAllSavedDevices()
         }
     }
 
-    /** 依儲存順序嘗試所有可用裝置；設定焦點不再限制實際接收來源。 */
-    private suspend fun connectFirstAvailableSavedDevice(): Boolean {
-        if (connectedDeviceAddress.value != null &&
-            (connectionStatus.value == ConnectionStatus.CONNECTED ||
-                connectionStatus.value == ConnectionStatus.CONNECTING ||
-                connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING)) {
-            return true
-        }
+    /** 對所有可用裝置各自建立接收 session；設定焦點不參與來源選擇。 */
+    private suspend fun connectAllSavedDevices(): Boolean {
         val devices = settingsFacade.observeSavedDevices().first()
         if (devices.isEmpty()) {
             LogManager.d(TAG, "No saved Bluetooth devices found.")
             return false
         }
         if (settingsFacade.developerModeEnabled.first()) {
-            LogManager.i(TAG, "Developer mode is active; automatic device selection is disabled.")
+            LogManager.i(TAG, "Developer mode is active; automatic device connections are disabled.")
             return false
         }
-        val connected = connectFirstAvailableDevice(
-            devices = devices,
-            status = connectionStatus,
-            timeoutMillis = 20_000,
-            start = { device ->
-                val model = scaleFactory.resolve(device)
-                if (model == null || model.availability != DeviceAvailability.SUPPORTED) {
-                    LogManager.i(TAG, "Skipping saved Bluetooth device without an implemented protocol.")
-                    BluetoothConnectionAttempt.Skip
-                } else {
-                    val job = connectDevice(device.copy(scaleId = model.id))
-                    if (job == null) BluetoothConnectionAttempt.AlreadyConnected
-                    else BluetoothConnectionAttempt.Started(job)
-                }
-            },
-            onFailure = {
-                LogManager.w(TAG, "Bluetooth connection failed or timed out for a saved device.")
+        var started = false
+        devices.forEach { device ->
+            val model = scaleFactory.resolve(device)
+            if (model == null || model.availability != DeviceAvailability.SUPPORTED) {
+                LogManager.i(TAG, "Skipping saved Bluetooth device without an implemented protocol: ${device.address}")
+            } else if (connectDevice(device.copy(scaleId = model.id)) != null) {
+                started = true
             }
-        )
-        if (!connected) connection.disconnect()
-        return connected
+        }
+        return started
     }
 
     override fun disconnect() {
@@ -313,10 +292,7 @@ class BluetoothFacadeImpl @Inject constructor(
 
     override suspend fun saveForDebug(device: ScannedDeviceInfo) {
         autoConnectJob?.cancel()
-        if (connectedDeviceAddress.value != null &&
-            !connectedDeviceAddress.value.equals(device.address, ignoreCase = true)) {
-            connection.disconnect()
-        }
+        connection.disconnect()
         settingsFacade.addSavedBluetoothDevice(device, selectForDebug = true)
     }
 
@@ -330,7 +306,7 @@ class BluetoothFacadeImpl @Inject constructor(
         autoConnectJob?.cancel()
         scope.launch {
             val address = settingsFacade.observeSavedDevice().first()?.address ?: return@launch
-            if (connectedDeviceAddress.value.equals(address, ignoreCase = true)) connection.disconnect()
+            connection.disconnect(address)
             settingsFacade.removeSavedBluetoothDevice(address)
         }
     }

@@ -62,6 +62,21 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param measurementFacade Facade for handling measurement-related operations.
  * @param getCurrentUserId Callback function to retrieve the id of the selected app user.
  */
+internal fun aggregateBluetoothStatus(statuses: Collection<ConnectionStatus>): ConnectionStatus = when {
+    statuses.any { it == ConnectionStatus.DISCONNECTING } -> ConnectionStatus.DISCONNECTING
+    statuses.any { it == ConnectionStatus.CONNECTING } -> ConnectionStatus.CONNECTING
+    statuses.any { it == ConnectionStatus.BROADCAST_LISTENING } -> ConnectionStatus.BROADCAST_LISTENING
+    statuses.any { it == ConnectionStatus.CONNECTED } -> ConnectionStatus.CONNECTED
+    statuses.any { it == ConnectionStatus.FAILED } -> ConnectionStatus.FAILED
+    else -> ConnectionStatus.DISCONNECTED
+}
+
+internal fun isActiveBluetoothStatus(status: ConnectionStatus?) = status in setOf(
+    ConnectionStatus.CONNECTING,
+    ConnectionStatus.CONNECTED,
+    ConnectionStatus.BROADCAST_LISTENING,
+)
+
 @OptIn(FlowPreview::class) // debounce
 class BleConnector(
     private val scope: CoroutineScope,
@@ -116,11 +131,20 @@ class BleConnector(
 
     private val _userInteractionRequiredEvent =
         MutableStateFlow<BluetoothEvent.UserInteractionRequired?>(null)
+    private var pendingInteractionAddress: String? = null
     val userInteractionRequiredEvent: StateFlow<BluetoothEvent.UserInteractionRequired?> = _userInteractionRequiredEvent.asStateFlow()
 
-    private var activeCommunicator: ScaleCommunicator? = null
-    private var communicatorJob: Job? = null // Job for observing events from the activeCommunicator.
-    private var disconnectTimeoutJob: Job? = null // Job for handling disconnect timeouts.
+    private data class Session(
+        val device: ScannedDeviceInfo,
+        val communicator: ScaleCommunicator,
+        var observerJob: Job? = null,
+        var disconnectTimeoutJob: Job? = null,
+        var status: ConnectionStatus = ConnectionStatus.CONNECTING,
+    )
+
+    private val sessions = linkedMapOf<String, Session>()
+
+    private fun sessionKey(address: String) = address.uppercase()
 
     private val savedBurstSignal = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 64)
     private val pendingSavedCount = AtomicInteger(0)
@@ -164,106 +188,62 @@ class BleConnector(
      *
      * @param deviceInfo Information about the scanned device to connect to.
      */
-    @SuppressLint("MissingPermission") // Permissions are expected to be checked by the caller.
+    @SuppressLint("MissingPermission")
     fun connectToDevice(deviceInfo: ScannedDeviceInfo): Job =
         scope.launch {
-            val deviceDisplayName = deviceInfo.name
-            LogManager.i(TAG, "Attempting to connect to $deviceDisplayName")
+            val key = sessionKey(deviceInfo.address)
+            releaseSession(key, logPrefix = "重新建立裝置連線：")
 
-            // Release any existing communicator and its observation job if present.
-            releaseActiveCommunicator(logPrefix = "Switching to new device: ")
-
-            _connectionStatus.value = ConnectionStatus.CONNECTING
-            _connectedDeviceAddress.value = deviceInfo.address
-            _connectedDeviceName.value = deviceInfo.name
-            _connectionError.value = null // Clear previous errors.
-
-            activeCommunicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
-
-            if (activeCommunicator == null) {
+            val communicator = scaleFactory.createCommunicator(deviceInfo.scaleId, deviceInfo.address)
+            if (communicator == null) {
                 val failure = unavailableCommunicatorFailure(scaleFactory.resolve(deviceInfo), deviceInfo)
-                val modelName = failure.modelName
-                val message = failure.message
-                LogManager.w(TAG, "No communicator for $modelName (device id '${deviceInfo.scaleId}'). Connection aborted: $message")
-                _connectionError.value = message
+                LogManager.w(TAG, "No communicator for ${failure.modelName} (${deviceInfo.scaleId}).")
+                _connectionError.value = failure.message
                 _snackbarEvents.tryEmit(
-                    SnackbarEvent(messageResId = failure.messageResId, messageFormatArgs = listOf(modelName))
+                    SnackbarEvent(messageResId = failure.messageResId, messageFormatArgs = listOf(failure.modelName))
                 )
-                _connectionStatus.value = ConnectionStatus.FAILED
-                _connectedDeviceAddress.value = null
-                _connectedDeviceName.value = null
+                publishSessionState()
                 return@launch
             }
 
-            LogManager.i(TAG, "ActiveCommunicator successfully created: ${activeCommunicator!!.javaClass.simpleName}. Starting observation job...")
-            observeActiveCommunicatorEvents(deviceInfo)
-            activeCommunicator?.connect(deviceInfo.address)
+            val session = Session(deviceInfo, communicator)
+            sessions[key] = session
+            observeSession(key, session)
+            publishSessionState()
+            communicator.connect(deviceInfo.address)
         }
 
-    /**
-     * Observes connection status and events from the [activeCommunicator].
-     * This involves collecting from `isConnected` and `getEventsFlow()`.
-     * This job is cancelled and restarted if a new device connection is initiated.
-     *
-     * @param connectedDeviceInfo Information about the device for which events are being observed.
-     *                            Used for display names in logs and UI messages.
-     */
-    private fun observeActiveCommunicatorEvents(connectedDeviceInfo: ScannedDeviceInfo) {
-        val deviceDisplayName = connectedDeviceInfo.name
-        communicatorJob?.cancel() // Ensure any previous observation job is stopped.
-        communicatorJob = scope.launch {
-            activeCommunicator?.let { comm ->
-                // Observe the isConnected Flow from the Communicator.
-                launch {
-                    comm.isConnected.collect { isConnected ->
-                        LogManager.d(TAG, "Adapter isConnected: $isConnected for $deviceDisplayName (Status: ${_connectionStatus.value})")
-                        if (isConnected) {
-                            // Only transition to CONNECTED if we were in the process of CONNECTING.
-                            if (_connectionStatus.value == ConnectionStatus.CONNECTING) {
-                                _connectionStatus.value = ConnectionStatus.CONNECTED
-                                // Address and name should already be set when starting the connection,
-                                // but confirm here for safety.
-                                _connectedDeviceAddress.value = connectedDeviceInfo.address
-                                _connectedDeviceName.value = connectedDeviceInfo.name
-                                _connectionError.value = null // Clear any errors on successful connection.
-                                LogManager.i(TAG, "Successfully connected to $deviceDisplayName via adapter's isConnected flow.")
-                                disconnectTimeoutJob?.cancel() // Successfully connected, timeout no longer needed.
-                            }
-                        } else {
-                            // If isConnected goes false and we were connected or connecting/disconnecting
-                            // to this specific device.
-                            if ((_connectionStatus.value == ConnectionStatus.CONNECTED ||
-                                        _connectionStatus.value == ConnectionStatus.CONNECTING ||
-                                        _connectionStatus.value == ConnectionStatus.DISCONNECTING) &&
-                                _connectedDeviceAddress.value == connectedDeviceInfo.address
-                            ) {
-                                LogManager.i(TAG, "Adapter no longer reports connected for $deviceDisplayName. Current status: ${_connectionStatus.value}. Expecting Disconnected Event.")
-                                // Do not immediately set to DISCONNECTED here. Wait for the Disconnected event,
-                                // as it often provides more information (e.g., reason).
-                                // If no event arrives, the timeout in disconnect() or another mechanism will handle it.
-                            }
-                        }
+    /** 為每台裝置建立獨立事件 observer。 */
+    private fun observeSession(key: String, session: Session) {
+        session.observerJob?.cancel()
+        session.observerJob = scope.launch {
+            launch {
+                session.communicator.isConnected.collect { isConnected ->
+                    if (isConnected && session.status == ConnectionStatus.CONNECTING) {
+                        session.status = ConnectionStatus.CONNECTED
+                        session.disconnectTimeoutJob?.cancel()
+                        publishSessionState(key)
                     }
                 }
-
-                // Observe the Event Flow from the Communicator.
-                launch {
-                    comm.getEventsFlow().collect { event ->
-                        handleBluetoothEvent(event, connectedDeviceInfo)
-                    }
+            }
+            launch {
+                session.communicator.getEventsFlow().collect { event ->
+                    handleBluetoothEvent(event, session.device)
                 }
-            } ?: LogManager.w(TAG, "observeActiveCommunicatorEvents called with null activeCommunicator for $deviceDisplayName")
+            }
         }
     }
 
     /**
-     * Handles [BluetoothEvent]s received from the [activeCommunicator].
+     * 處理單一裝置 session 收到的 [BluetoothEvent]。
      * Updates connection status, handles measurements, errors, and other device interactions.
      *
      * @param event The [BluetoothEvent] to handle.
      * @param deviceInfo Information about the device that emitted the event.
      */
     private fun handleBluetoothEvent(event: BluetoothEvent, deviceInfo: ScannedDeviceInfo) {
+        val key = sessionKey(deviceInfo.address)
+        val session = sessions[key] ?: return
         val deviceDisplayName = deviceInfo.name
         LogManager.d(TAG, "BluetoothEvent received: $event for $deviceDisplayName")
 
@@ -271,11 +251,9 @@ class BleConnector(
             is BluetoothEvent.Listening -> {
                 // Broadcast-only: scan started for target MAC (no GATT connection)
                 LogManager.i(TAG, "Event: Listening for broadcasts from ${event.deviceAddress}")
-                disconnectTimeoutJob?.cancel() // Don't race a connect-timeout while we're listening
-                // Treat 'listening' as connecting so existing UI states keep working
-                _connectionStatus.value = ConnectionStatus.BROADCAST_LISTENING
-                _connectedDeviceAddress.value = event.deviceAddress
-                _connectedDeviceName.value = deviceInfo.name
+                session.disconnectTimeoutJob?.cancel()
+                session.status = ConnectionStatus.BROADCAST_LISTENING
+                publishSessionState(key)
                 _snackbarEvents.tryEmit(
                     SnackbarEvent(
                         messageResId = R.string.bluetooth_connector_listening_for_device,
@@ -287,31 +265,24 @@ class BleConnector(
             is BluetoothEvent.BroadcastComplete -> {
                 // Broadcast-only: final/stabilized value was processed; adapter stopped scanning
                 LogManager.i(TAG, "Event: BroadcastComplete for ${event.deviceAddress}")
-                disconnectTimeoutJob?.cancel()
-                if (_connectedDeviceAddress.value == event.deviceAddress ||
-                    _connectionStatus.value == ConnectionStatus.CONNECTING) {
-                    _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                    _connectedDeviceAddress.value = null
-                    _connectedDeviceName.value = null
-                    _snackbarEvents.tryEmit(
-                        SnackbarEvent(
-                            messageResId = R.string.bluetooth_connector_broadcast_complete,
-                            messageFormatArgs = listOf(deviceDisplayName)
-                        )
+                session.disconnectTimeoutJob?.cancel()
+                session.status = ConnectionStatus.DISCONNECTED
+                _snackbarEvents.tryEmit(
+                    SnackbarEvent(
+                        messageResId = R.string.bluetooth_connector_broadcast_complete,
+                        messageFormatArgs = listOf(deviceDisplayName)
                     )
-                    releaseActiveCommunicator(logPrefix = "BroadcastComplete: ")
-                } else {
-                    LogManager.w(TAG, "BroadcastComplete for unexpected address ${event.deviceAddress} (state=${_connectionStatus.value})")
-                }
+                )
+                releaseSession(key, logPrefix = "廣播完成：")
+                publishSessionState()
             }
 
             is BluetoothEvent.Connected -> {
                 LogManager.i(TAG, "Event: Connected to ${event.deviceName} (${event.deviceAddress})")
-                disconnectTimeoutJob?.cancel()
-                if (_connectionStatus.value != ConnectionStatus.CONNECTED) {
-                    _connectionStatus.value = ConnectionStatus.CONNECTED
-                    _connectedDeviceAddress.value = event.deviceAddress
-                    _connectedDeviceName.value = event.deviceName
+                session.disconnectTimeoutJob?.cancel()
+                if (session.status != ConnectionStatus.CONNECTED) {
+                    session.status = ConnectionStatus.CONNECTED
+                    publishSessionState(key)
                     _snackbarEvents.tryEmit(
                         SnackbarEvent(
                             messageResId = R.string.bluetooth_connector_connected_to,
@@ -324,37 +295,25 @@ class BleConnector(
 
             is BluetoothEvent.Disconnected -> {
                 LogManager.i(TAG, "Event: Disconnected from ${event.deviceAddress}. Reason: ${event.reason}")
-                disconnectTimeoutJob?.cancel()
-                if (_connectedDeviceAddress.value == event.deviceAddress ||
-                    _connectionStatus.value == ConnectionStatus.DISCONNECTING) {
-                    _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                    _connectedDeviceAddress.value = null
-                    _connectedDeviceName.value = null
-                    releaseActiveCommunicator(logPrefix = "Disconnected event: ")
-                } else {
-                    LogManager.w(TAG, "Disconnected event for unexpected address ${event.deviceAddress} or status ${_connectionStatus.value}")
-                }
+                session.disconnectTimeoutJob?.cancel()
+                session.status = ConnectionStatus.DISCONNECTED
+                releaseSession(key, logPrefix = "裝置已斷線：")
+                publishSessionState()
             }
 
             is BluetoothEvent.ConnectionFailed -> {
                 LogManager.w(TAG, "Event: Connection failed for ${event.deviceAddress}. Reason: ${event.error}")
-                disconnectTimeoutJob?.cancel()
-                if (_connectedDeviceAddress.value == event.deviceAddress ||
-                    _connectionStatus.value == ConnectionStatus.CONNECTING) {
-                    _snackbarEvents.tryEmit(
-                        SnackbarEvent(
-                            messageResId = R.string.bluetooth_connector_connection_failed,
-                            messageFormatArgs = listOf(deviceDisplayName, event.error)
-                        )
+                session.disconnectTimeoutJob?.cancel()
+                _snackbarEvents.tryEmit(
+                    SnackbarEvent(
+                        messageResId = R.string.bluetooth_connector_connection_failed,
+                        messageFormatArgs = listOf(deviceDisplayName, event.error)
                     )
-                    _connectionStatus.value = ConnectionStatus.FAILED
-                    _connectionError.value = "Connection to $deviceDisplayName failed: ${event.error}"
-                    _connectedDeviceAddress.value = null
-                    _connectedDeviceName.value = null
-                    releaseActiveCommunicator(logPrefix = "ConnectionFailed event: ")
-                } else {
-                    LogManager.w(TAG, "ConnectionFailed event for unexpected address ${event.deviceAddress} or status ${_connectionStatus.value}")
-                }
+                )
+                session.status = ConnectionStatus.FAILED
+                _connectionError.value = "Connection to $deviceDisplayName failed: ${event.error}"
+                releaseSession(key, logPrefix = "連線失敗：")
+                publishSessionState()
             }
 
             is BluetoothEvent.MeasurementReceived -> {
@@ -383,16 +342,18 @@ class BleConnector(
                 )
 
                 _connectionError.value = "Error with $deviceDisplayName: ${event.error}"
-                if (_connectionStatus.value == ConnectionStatus.CONNECTING ||
-                    _connectionStatus.value == ConnectionStatus.BROADCAST_LISTENING
+                if (session.status == ConnectionStatus.CONNECTING ||
+                    session.status == ConnectionStatus.BROADCAST_LISTENING
                 ) {
-                    _connectionStatus.value = ConnectionStatus.FAILED
+                    session.status = ConnectionStatus.FAILED
+                    publishSessionState(key)
                 }
             }
 
             is BluetoothEvent.UserInteractionRequired -> {
                 val actualDeviceIdentifier = event.deviceIdentifier
                 LogManager.i(TAG, "Event: UserInteractionRequired (${event.interactionType}) for $actualDeviceIdentifier. Data: ${event.data}")
+                pendingInteractionAddress = key
                 _userInteractionRequiredEvent.value = event
             }
         }
@@ -411,11 +372,13 @@ class BleConnector(
         appUserId: Int,
         feedbackData: Any
     ) {
+        val address = pendingInteractionAddress
+        val communicator = address?.let { sessions[it]?.communicator }
         scope.launch {
-            activeCommunicator?.let { comm ->
+            communicator?.let { comm ->
                 LogManager.d(TAG, "Forwarding user interaction feedback to communicator: type=$interactionType, appUserId=$appUserId")
                 comm.processUserInteractionFeedback(interactionType, appUserId, feedbackData)
-            } ?: LogManager.w(TAG, "provideUserInteractionFeedback called but no active communicator.")
+            } ?: LogManager.w(TAG, "provideUserInteractionFeedback called but no originating communicator.")
         }
     }
 
@@ -536,67 +499,61 @@ class BleConnector(
     }
 
 
-    /**
-     * Disconnects from the currently connected device, if any.
-     * This method initiates the disconnection process and starts a timeout
-     * to forcefully update the status if the communicator doesn't report disconnection promptly.
-     */
-    fun disconnect() {
-        val deviceDisplayName = _connectedDeviceName.value ?: _connectedDeviceAddress.value ?: "current device"
-        LogManager.i(TAG, "disconnect() called for $deviceDisplayName. Active communicator: ${activeCommunicator != null}, Status: ${_connectionStatus.value}")
+    /** 未指定 address 時停止全部裝置；指定 address 時只停止該裝置。 */
+    fun isActive(address: String): Boolean =
+        isActiveBluetoothStatus(sessions[sessionKey(address)]?.status)
 
-        if (activeCommunicator == null && _connectionStatus.value != ConnectionStatus.CONNECTED && _connectionStatus.value != ConnectionStatus.CONNECTING) {
-            LogManager.w(TAG, "No active communicator or active connection to disconnect.")
-            // Ensure status consistency if no active connection exists.
-            if (_connectionStatus.value != ConnectionStatus.DISCONNECTED && _connectionStatus.value != ConnectionStatus.FAILED) {
-                _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                _connectedDeviceAddress.value = null
-                _connectedDeviceName.value = null
-            }
+    fun disconnect(address: String? = null) {
+        if (address == null) {
+            sessions.keys.toList().forEach(::disconnectSession)
             return
         }
+        disconnectSession(sessionKey(address))
+    }
 
-        if (_connectionStatus.value != ConnectionStatus.DISCONNECTING && _connectionStatus.value != ConnectionStatus.DISCONNECTED) {
-            _connectionStatus.value = ConnectionStatus.DISCONNECTING
+    private fun disconnectSession(key: String) {
+        val session = sessions[key] ?: return
+        if (session.status == ConnectionStatus.DISCONNECTED) {
+            releaseSession(key)
+            return
         }
-
-        activeCommunicator?.disconnect() // Request the communicator to disconnect.
-
-        // Fallback timeout in case no Disconnected event is received from the communicator.
-        disconnectTimeoutJob?.cancel()
-        disconnectTimeoutJob = scope.launch {
+        session.status = ConnectionStatus.DISCONNECTING
+        publishSessionState(key)
+        session.communicator.disconnect()
+        session.disconnectTimeoutJob?.cancel()
+        session.disconnectTimeoutJob = scope.launch {
             delay(DISCONNECT_TIMEOUT_MS.milliseconds)
-            if (_connectionStatus.value == ConnectionStatus.DISCONNECTING) {
-                LogManager.w(TAG, "Disconnect timeout for $deviceDisplayName. Forcing status to DISCONNECTED.")
-                _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                _connectedDeviceAddress.value = null
-                _connectedDeviceName.value = null
-                releaseActiveCommunicator(logPrefix = "Disconnect timeout: ")
+            if (sessions[key] === session && session.status == ConnectionStatus.DISCONNECTING) {
+                releaseSession(key, logPrefix = "中斷逾時：")
+                publishSessionState()
             }
         }
     }
 
-    /**
-     * Releases the [activeCommunicator] and cancels associated jobs.
-     * This includes cancelling the communicator's event observation job and any disconnect timeout.
-     * If the communicator implements [AutoCloseable], its `close()` method is called.
-     *
-     * @param logPrefix A prefix string for log messages, useful for context.
-     */
-    private fun releaseActiveCommunicator(logPrefix: String = "") {
-        LogManager.d(TAG, "${logPrefix}Releasing active communicator: ${activeCommunicator?.javaClass?.simpleName}")
-        communicatorJob?.cancel() // Important: Stop the job observing events.
-        communicatorJob = null
-        disconnectTimeoutJob?.cancel() // Also stop the timeout job for disconnects.
-        disconnectTimeoutJob = null
-
+    private fun releaseSession(key: String, logPrefix: String = "") {
+        val session = sessions.remove(key) ?: return
+        session.observerJob?.cancel()
+        session.disconnectTimeoutJob?.cancel()
         try {
-            (activeCommunicator as? AutoCloseable)?.close() // If the communicator is AutoCloseable.
+            (session.communicator as? AutoCloseable)?.close()
         } catch (e: Exception) {
-            LogManager.e(TAG, "${logPrefix}Error closing activeCommunicator: ${e.message}", e)
+            LogManager.e(TAG, "${logPrefix}關閉 communicator 失敗：${session.device.address}", e)
         }
-        activeCommunicator = null
-        LogManager.d(TAG, "${logPrefix}Active communicator released and set to null.")
+        if (pendingInteractionAddress == key) {
+            pendingInteractionAddress = null
+            _userInteractionRequiredEvent.value = null
+        }
+    }
+
+    /** 將多裝置狀態投影成既有 UI 使用的單一摘要。 */
+    private fun publishSessionState(preferredKey: String? = null) {
+        val selected = preferredKey?.let(sessions::get)
+            ?: sessions.values.firstOrNull { it.status == ConnectionStatus.CONNECTED }
+            ?: sessions.values.firstOrNull { it.status == ConnectionStatus.BROADCAST_LISTENING }
+            ?: sessions.values.lastOrNull()
+        _connectedDeviceAddress.value = selected?.device?.address
+        _connectedDeviceName.value = selected?.device?.name
+        _connectionStatus.value = aggregateBluetoothStatus(sessions.values.map { it.status })
     }
 
     /**
@@ -609,9 +566,8 @@ class BleConnector(
     }
 
     fun clearUserInteractionEvent() {
-        if (_userInteractionRequiredEvent.value != null) {
-            _userInteractionRequiredEvent.value = null
-        }
+        pendingInteractionAddress = null
+        _userInteractionRequiredEvent.value = null
     }
 
     /**
@@ -621,13 +577,9 @@ class BleConnector(
      */
     override fun close() {
         LogManager.i(TAG, "Closing BluetoothConnectionManager.")
-        // Ensure to disconnect if there's an active connection or attempt.
-        if (_connectionStatus.value == ConnectionStatus.CONNECTED || _connectionStatus.value == ConnectionStatus.CONNECTING) {
-            disconnect() // Calls the disconnect logic, which also releases the communicator.
-        } else {
-            // If not connected/connecting, still ensure everything is clean.
-            releaseActiveCommunicator(logPrefix = "Closing manager: ")
-        }
+        sessions.values.forEach { it.communicator.disconnect() }
+        sessions.keys.toList().forEach { releaseSession(it, logPrefix = "關閉管理器：") }
+        publishSessionState()
         LogManager.i(TAG, "BluetoothConnectionManager closed.")
     }
 }
