@@ -129,6 +129,9 @@ class QNHandler : ScaleDeviceHandler() {
     private var historyQueryAttempts = 0
     private var isConnected = false
     private var sessionStartedScaleSeconds = 0L
+    private val kalmanLiveFrames = KalmanFrames()
+    private val kalmanStoredFrames = KalmanFrames()
+    private var kalmanProfileSent = false
 
     // ---- Capability discovery --------------------------------------------------
 
@@ -190,6 +193,9 @@ class QNHandler : ScaleDeviceHandler() {
         seenProtocolType = 0x00.toByte()
         hasReceivedProtocolType = false
         historyQueryAttempts = 0
+        kalmanLiveFrames.clear()
+        kalmanStoredFrames.clear()
+        kalmanProfileSent = false
         isConnected = true
         sessionStartedScaleSeconds = (System.currentTimeMillis() / 1000L) - SCALE_UNIX_TIMESTAMP_OFFSET
         historyRetryHandler.removeCallbacksAndMessages(null)
@@ -247,7 +253,7 @@ class QNHandler : ScaleDeviceHandler() {
         if (data.size < 3) return
 
         // Capture the protocol type from the scale's message to echo it back in our replies.
-        if (seenProtocolType == 0x00.toByte() && data.size > 2) {
+        if (seenProtocolType == 0x00.toByte() && data[0] != 0xB1.toByte() && data[0] != 0xB4.toByte()) {
             seenProtocolType = (data[2].toInt() and 0xFF).toByte()
             logD("QN: captured seenProtocolType=$seenProtocolType (raw: 0x${(seenProtocolType.toInt() and 0xFF).toString(16).uppercase()})")
         }
@@ -308,13 +314,15 @@ class QNHandler : ScaleDeviceHandler() {
                 )
                 msg1[msg1.lastIndex] = checksum(msg1, 0, msg1.lastIndex - 1)
 
-                // Response 2: a00d02010008002106b804029d
+                val heightMm = user.bodyHeight.toInt().coerceIn(40, 240) * 10
+                val algorithm = if (user.activityLevel == ActivityLevel.EXTREME) 0x0E else 0x04
                 val msg2 = byteArrayOf(
                     0xa0.toByte(), // Opcode
                     0x0d,          // Length (13 bytes)
                     0x02,          // Sub-opcode type (not protocol type!)
-                    0x01, 0x00, 0x08, 0x00,
-                    0x21, 0x06, 0xb8.toByte(), 0x04, 0x02,
+                    0x01, 0x00, 0x08, if (user.gender.isMale()) 0x00 else 0x01,
+                    user.age.coerceIn(0, 255).toByte(), (heightMm shr 8).toByte(),
+                    heightMm.toByte(), algorithm.toByte(), 0x02,
                     0x00           // Checksum placeholder
                 )
                 msg2[msg2.lastIndex] = checksum(msg2, 0, msg2.lastIndex - 1)
@@ -323,9 +331,11 @@ class QNHandler : ScaleDeviceHandler() {
                 if (hasCharacteristic(SVC_T2, CHR_T2_WRITE_SHARED)) {
                     writeTo(SVC_T2, CHR_T2_WRITE_SHARED, msg1, true)
                     writeTo(SVC_T2, CHR_T2_WRITE_SHARED, msg2, true)
+                    kalmanProfileSent = true
                 } else if (hasCharacteristic(SVC_T1, CHR_T1_WRITE_CONFIG)) {
                     writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, msg1, true)
                     writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, msg2, true)
+                    kalmanProfileSent = true
                 }
 
                 sendStoredDataQuery("initial 0x21 handshake")
@@ -333,16 +343,78 @@ class QNHandler : ScaleDeviceHandler() {
             0x23 -> {
                 handleStoredMeasurementFrame(data, user)
             }
+            0xB1, 0xB4 -> handleKalmanFrame(data, user)
             0xA1 -> {
                 // Acknowledgment from scale
                 logD("QN: received 0xA1 acknowledgment")
             }
+
             0xA3 -> {
                 // Acknowledgment from scale
                 logD("QN: received 0xA3 acknowledgment")
             }
             else -> logD("QN: unhandled opcode=0x${(data[0].toInt() and 0xFF).toString(16)} ${data.toHexPreview(24)}")
         }
+    }
+
+    private class KalmanFrames {
+        private val frames = mutableListOf<ByteArray>()
+        private var count = 0
+
+        fun clear() {
+            frames.clear()
+            count = 0
+        }
+
+        fun add(frame: ByteArray): Pair<Boolean, ByteArray?> {
+            if (frame.size < 6 || (frame[1].toInt() and 0xff) != frame.size) return false to null
+            val expected = frame.dropLast(1).sumOf { it.toInt() and 0xff }.toByte()
+            if (frame.last() != expected) return false to null
+            val total = frame[2].toInt() and 0xff
+            val index = frame[3].toInt() and 0xff
+            if (total !in 1..16 || index !in 1..total) return false to null
+            if (index == 1 && (frames.isEmpty() || count != total || !frames[0].contentEquals(frame))) {
+                clear()
+                count = total
+            }
+            if (total != count) return false to null
+            if (index <= frames.size) return frames[index - 1].contentEquals(frame) to null
+            if (index != frames.size + 1) return false to null
+            frames.add(frame.copyOf())
+            if (index != total) return true to null
+            return true to frames.flatMap { it.slice(4 until it.lastIndex) }.toByteArray()
+        }
+    }
+
+    private fun writeKalmanReply(reply: ByteArray) {
+        reply[reply.lastIndex] = checksum(reply, 0, reply.lastIndex - 1)
+        if (hasCharacteristic(SVC_T2, CHR_T2_WRITE_SHARED)) {
+            writeTo(SVC_T2, CHR_T2_WRITE_SHARED, reply, true)
+        } else if (hasCharacteristic(SVC_T1, CHR_T1_WRITE_CONFIG)) {
+            writeTo(SVC_T1, CHR_T1_WRITE_CONFIG, reply, true)
+        }
+    }
+
+    private fun handleKalmanFrame(data: ByteArray, user: ScaleUser) {
+        val stored = data[0] == 0xB4.toByte()
+        val (accepted, payload) = (if (stored) kalmanStoredFrames else kalmanLiveFrames).add(data)
+        if (!accepted) return
+        if (stored) writeKalmanReply(byteArrayOf(0xB5.toByte(), 0x04, data[3], 0))
+        if (stored || payload == null) return
+        writeKalmanReply(byteArrayOf(0x1F, 0x05, seenProtocolType, 0x10, 0))
+        if (hasPublishedForThisSession || payload.size < 113) return
+        val weight = u16le(payload[1], payload[2]) / 100f
+        if (weight <= 5f || weight >= 300f) return
+        val measurement = ScaleMeasurement().apply {
+            userId = user.id
+            this[MeasurementType.WEIGHT] = Kg(weight)
+        }
+        val fat = u16le(payload[43], payload[44]) / 10f
+        if (kalmanProfileSent && payload[0] == 1.toByte() && fat > 0f && fat < 100f) {
+            measurement[MeasurementType.BODY_FAT] = Percent(fat)
+        }
+        publish(measurement.snapshot())
+        hasPublishedForThisSession = true
     }
 
     /**

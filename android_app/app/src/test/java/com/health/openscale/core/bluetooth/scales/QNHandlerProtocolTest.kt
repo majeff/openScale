@@ -146,6 +146,74 @@ class QNHandlerProtocolTest {
             it[it.lastIndex] = checksum(it, 0, it.lastIndex - 1)
         }
 
+    private fun kalmanFrames(opcode: Int, payload: ByteArray): List<ByteArray> {
+        val chunks = payload.toList().chunked(39)
+        return chunks.mapIndexed { index, chunk ->
+            (byteArrayOf(opcode.toByte(), (chunk.size + 5).toByte(), chunks.size.toByte(), (index + 1).toByte()) +
+                chunk.toByteArray() + byteArrayOf(0)).also {
+                it[it.lastIndex] = checksum(it, 0, it.lastIndex - 1)
+            }
+        }
+    }
+
+    private fun kalmanPayload(): ByteArray = ByteArray(114).also {
+        it[0] = 1
+        it[1] = 0x58
+        it[2] = 0x1B
+        it[43] = 0xC8.toByte()
+    }
+
+    @Test
+    fun `QN Kalman result uses current profile and publishes only once`() {
+        val user = testUser().copy(bodyHeight = 183f, gender = GenderType.FEMALE)
+        val (handler, transport, callbacks) = newHandler(user)
+        handler.handleNotification(CHR_T2_NOTIFY, classicScaleInfoFrame(0xFF.toByte(), 0))
+        handler.handleNotification(CHR_T2_NOTIFY, byteArrayOf(0x21, 0x03, 0xFF.toByte()))
+        val profile = transport.writes.map { it.payload }.last { it[0] == 0xA0.toByte() }
+        assertThat(profile.slice(6..10)).containsExactlyElementsIn(
+            listOf(1, user.age, 0x07, 0x26, 0x04).map { it.toByte() }).inOrder()
+        val frames = kalmanFrames(0xB1, kalmanPayload())
+        frames.forEach { handler.handleNotification(CHR_T2_NOTIFY, it) }
+        frames.forEach { handler.handleNotification(CHR_T2_NOTIFY, it) }
+        assertThat(callbacks.published).hasSize(1)
+        assertThat(callbacks.published.single()[MeasurementType.WEIGHT]?.value).isEqualTo(70f)
+        assertThat(callbacks.published.single()[MeasurementType.BODY_FAT]?.value).isEqualTo(20f)
+        assertThat(transport.writes.map { it.payload.toList() }).contains(
+            listOf(0x1F, 0x05, 0xFF, 0x10, 0x33).map { it.toByte() })
+    }
+
+    @Test
+    fun `QN Kalman rejects corrupt missing and out of order fragments`() {
+        val (handler, _, callbacks) = newHandler(testUser())
+        handler.handleNotification(CHR_T2_NOTIFY, classicScaleInfoFrame(0xFF.toByte(), 0))
+        val frames = kalmanFrames(0xB1, kalmanPayload())
+        handler.handleNotification(CHR_T2_NOTIFY, frames[1])
+        handler.handleNotification(CHR_T2_NOTIFY, frames[0])
+        handler.handleNotification(CHR_T2_NOTIFY, frames[1].clone().also { it[5] = 1 })
+        handler.handleNotification(CHR_T2_NOTIFY, frames[2])
+        assertThat(callbacks.published).isEmpty()
+        handler.handleNotification(CHR_T2_NOTIFY, frames[1])
+        handler.handleNotification(CHR_T2_NOTIFY, frames[2])
+        assertThat(callbacks.published.single()[MeasurementType.WEIGHT]?.value).isEqualTo(70f)
+        assertThat(callbacks.published.single()[MeasurementType.BODY_FAT]).isNull()
+    }
+
+    @Test
+    fun `QN stored Kalman fragments are acknowledged but never imported as a new reading`() {
+        val (handler, transport, callbacks) = newHandler(testUser())
+        handler.handleNotification(CHR_T2_NOTIFY, classicScaleInfoFrame(0xFF.toByte(), 0))
+        val frames = kalmanFrames(0xB4, kalmanPayload())
+        handler.handleNotification(CHR_T2_NOTIFY, frames[0])
+        handler.handleNotification(CHR_T2_NOTIFY, frames[0])
+        frames.drop(1).forEach { handler.handleNotification(CHR_T2_NOTIFY, it) }
+        assertThat(callbacks.published).isEmpty()
+        val acknowledgements = transport.writes.map { it.payload }.filter { it[0] == 0xB5.toByte() }
+        assertThat(acknowledgements.map { it[2].toInt() }).containsExactly(1, 1, 2, 3).inOrder()
+        assertThat(acknowledgements.all { it.last() == checksum(it, 0, it.lastIndex - 1) }).isTrue()
+        kalmanFrames(0xB1, kalmanPayload()).forEach { handler.handleNotification(CHR_T2_NOTIFY, it) }
+        assertThat(callbacks.published).hasSize(1)
+    }
+
     @Test
     fun `Renpho VA profile uses real user data in guest mode without deleting a user`() {
         val user = testUser().copy(bodyHeight = 183.9f, gender = GenderType.FEMALE)
