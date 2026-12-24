@@ -104,7 +104,7 @@ class BluetoothViewModelTest {
         vm.setSavedTuning(TuningProfile.Aggressive); assertThat(fake.lastSavedTuning).isEqualTo(TuningProfile.Aggressive)
 
         val dev = device()
-        vm.saveDeviceAsPreferred(dev); assertThat(fake.savedAsPreferred).isEqualTo(dev)
+        vm.addSavedDevice(dev); assertThat(fake.savedAsPreferred).isEqualTo(dev)
 
         vm.provideUserInteractionFeedback(BluetoothEvent.UserInteractionType.ENTER_CONSENT, 1234)
         assertThat(fake.feedback).isEqualTo(BluetoothEvent.UserInteractionType.ENTER_CONSENT to 1234)

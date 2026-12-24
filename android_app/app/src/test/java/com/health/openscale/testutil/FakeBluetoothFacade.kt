@@ -66,7 +66,7 @@ class FakeBluetoothFacade : BluetoothFacade {
     override fun connectToSavedDevice() { connectCalled = true }
     override fun attemptAutoConnectToSavedDevice() { autoConnectCalled = true }
     override fun disconnect() { disconnectCalled = true }
-    override suspend fun saveAsPreferred(device: ScannedDeviceInfo) { savedAsPreferred = device }
+    override suspend fun addSavedDevice(device: ScannedDeviceInfo) { savedAsPreferred = device }
     override suspend fun saveForDebug(device: ScannedDeviceInfo) {}
     override fun selectSavedDevice(address: String) {}
     override fun removeSavedDevice() { removeSavedDeviceCalled = true }

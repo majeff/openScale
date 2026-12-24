@@ -305,6 +305,7 @@
   <string name="status_axis_left">已移至左側座標軸</string>
   <string name="info_bluetooth_connection_error_scale_offline">無法連線至體重計，請確認體重計已開啟。</string>
   <string name="fallback_device_name_saved_scale">已儲存的體重計</string>
+  <string name="bluetooth_saved_device_count">%1$d 台已儲存裝置</string>
   <string name="bluetooth_action_connecting_disconnecting_desc">正在處理藍牙作業</string>
   <string name="bluetooth_action_no_scale_saved_desc">設定藍牙體重計</string>
   <string name="bluetooth_action_disconnect_desc">中斷與 %1$s 的連線</string>
@@ -329,10 +330,10 @@
   <string name="saved_scale_label">已儲存的體重計：</string>
   <string name="bluetooth_device_added">已儲存裝置「%1$s」。</string>
   <string name="bluetooth_device_save_error">無法儲存藍牙裝置，請查看記錄。</string>
-  <string name="selected_bluetooth_device_label">目前選擇的裝置：</string>
+  <string name="selected_bluetooth_device_label">目前設定的裝置：</string>
   <string name="bluetooth_device_added_unsupported">已儲存「%1$s」，但目前尚未支援。</string>
-  <string name="other_saved_bluetooth_devices">其他已儲存的裝置</string>
-  <string name="select_saved_bluetooth_device">選擇</string>
+  <string name="other_saved_bluetooth_devices">已儲存的裝置</string>
+  <string name="select_saved_bluetooth_device">設定</string>
   <string name="menu_save_bluetooth_device">儲存裝置</string>
   <string name="developer_mode_dialog_selects">將選擇 %1$s；%2$s 仍會保留。</string>
   <string name="unknown_device">未知</string>
@@ -390,7 +391,8 @@
   <string name="tolerance_desc">自動將測量紀錄指派給使用者時，允許的最大體重差值。</string>
   <string name="developer_section_title">開發人員</string>
   <string name="danger_zone_title">危險區域</string>
-  <string name="auto_connect_on_startup_title">啟動時自動連線</string>
+  <string name="auto_connect_on_startup_title">開啟 openScale 時自動接收</string>
+  <string name="auto_connect_on_startup_desc">搜尋所有已儲存的藍牙裝置，並處理第一個找到的支援裝置。</string>
   <string name="scale_configuration_title">體重計設定</string>
   <string name="no_special_configuration_available">此裝置沒有其他特殊設定。</string>
   <string name="mi_body_comp_algorithm_label">身體組成演算法</string>

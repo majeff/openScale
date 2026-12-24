@@ -111,13 +111,13 @@ class BluetoothViewModel @Inject constructor(
             val enabled = settingsFacade.autoConnectOnStartup.first()
             if (!enabled) return@launch
 
-            val device = withTimeoutOrNull(1_500) {
-                bt.savedDevice
-                    .filter { it != null }
+            val devices = withTimeoutOrNull(1_500) {
+                bt.savedDevices
+                    .filter { it.isNotEmpty() }
                     .first()
             }
 
-            if (device != null) {
+            if (!devices.isNullOrEmpty()) {
                 bt.attemptAutoConnectToSavedDevice()
             }
         }
@@ -143,7 +143,7 @@ class BluetoothViewModel @Inject constructor(
 
     fun isBluetoothEnabled(): Boolean = bt.isBluetoothEnabled()
 
-    suspend fun saveDeviceAsPreferred(device: ScannedDeviceInfo) = bt.saveAsPreferred(device)
+    suspend fun addSavedDevice(device: ScannedDeviceInfo) = bt.addSavedDevice(device)
     suspend fun saveDeviceForDebug(device: ScannedDeviceInfo) = bt.saveForDebug(device)
     fun selectSavedDevice(address: String) = bt.selectSavedDevice(address)
 

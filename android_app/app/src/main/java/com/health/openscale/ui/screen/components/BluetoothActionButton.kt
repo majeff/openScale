@@ -81,7 +81,7 @@ fun rememberBluetoothActionButton(
     }
 
     val connStatus by bluetoothViewModel.connectionStatus.collectAsState()
-    val savedDevice by bluetoothViewModel.savedDevice.collectAsState()
+    val savedDevices by bluetoothViewModel.savedDevices.collectAsState()
     val connectedDevice by bluetoothViewModel.connectedDeviceAddress.collectAsState()
     val currentUser by sharedViewModel.selectedUser.collectAsState()
     val developerMode by bluetoothViewModel.developerModeEnabled.collectAsStateWithLifecycle(false)
@@ -95,13 +95,19 @@ fun rememberBluetoothActionButton(
         if (developerMode) "$description – ${resources.getString(R.string.developer_mode_active_icon_desc)}"
         else description
 
-    return remember(connStatus, savedDevice, connectedDevice, currentUser, developerMode) {
-        val savedAddr = savedDevice?.address
-        val deviceName = savedDevice?.name ?: resources.getString(R.string.fallback_device_name_saved_scale)
+    return remember(connStatus, savedDevices, connectedDevice, currentUser, developerMode) {
+        val connectedSavedDevice = savedDevices.firstOrNull {
+            it.address.equals(connectedDevice, ignoreCase = true)
+        }
+        val connectableDevice = connectedSavedDevice ?: savedDevices.firstOrNull { it.isSupported }
+        val savedAddr = connectableDevice?.address
+        val deviceName = connectableDevice?.name
+            ?: if (savedDevices.size > 1) resources.getString(R.string.bluetooth_saved_device_count, savedDevices.size)
+            else resources.getString(R.string.fallback_device_name_saved_scale)
 
         val isBusy = savedAddr != null &&
                 (connStatus == ConnectionStatus.CONNECTING || connStatus == ConnectionStatus.DISCONNECTING)
-        val selectedDeviceIsConnectable = savedDevice?.isSupported == true
+        val hasConnectableSavedDevice = savedDevices.any { it.isSupported }
 
         when {
             // 1. Connection in progress
@@ -124,7 +130,7 @@ fun rememberBluetoothActionButton(
             )
 
             // 2. No scale paired yet
-            savedAddr == null -> TopBarAction(
+            savedDevices.isEmpty() -> TopBarAction(
                 icon = Icons.Default.Bluetooth,
                 contentDescription = resources.getString(R.string.bluetooth_action_no_scale_saved_desc),
                 onClick = {
@@ -137,7 +143,7 @@ fun rememberBluetoothActionButton(
                 }
             )
 
-            !selectedDeviceIsConnectable -> TopBarAction(
+            !hasConnectableSavedDevice -> TopBarAction(
                 icon = Icons.Filled.BluetoothDisabled,
                 contentDescription = resources.getString(R.string.bluetooth_action_device_decoder_unavailable_desc, deviceName),
                 onClick = {

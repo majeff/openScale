@@ -383,6 +383,7 @@
     <!-- Bluetooth -->
     <string name="info_bluetooth_connection_error_scale_offline">Could not connect to scale, please ensure it is on.</string>
     <string name="fallback_device_name_saved_scale">saved scale</string>
+    <string name="bluetooth_saved_device_count">%1$d saved devices</string>
     <string name="bluetooth_action_connecting_disconnecting_desc">Bluetooth processing</string>
     <string name="bluetooth_action_no_scale_saved_desc">Setup Bluetooth scale</string>
     <string name="bluetooth_action_disconnect_desc">Disconnect from %1$s</string>
@@ -414,10 +415,10 @@
     <string name="device_not_supported">%1$s is currently not supported.</string>
     <string name="bluetooth_device_added">\'%1$s\' added to saved devices.</string>
     <string name="bluetooth_device_save_error">Could not save the Bluetooth device. Check the log for details.</string>
-    <string name="selected_bluetooth_device_label">Selected device:</string>
+    <string name="selected_bluetooth_device_label">Device being configured:</string>
     <string name="bluetooth_device_added_unsupported">\'%1$s\' saved, but is not yet supported.</string>
-    <string name="other_saved_bluetooth_devices">Other saved devices</string>
-    <string name="select_saved_bluetooth_device">Select</string>
+    <string name="other_saved_bluetooth_devices">Saved devices</string>
+    <string name="select_saved_bluetooth_device">Configure</string>
     <string name="menu_save_bluetooth_device">Save device</string>
     <string name="developer_mode_dialog_selects">%1$s becomes the selected device. %2$s remains saved.</string>
     <string name="no_devices_found_start_scan">No devices found. Start a new scan.</string>
@@ -475,7 +476,8 @@
     <string name="tolerance_desc">Max. weight deviation to automatically assign to a user.</string>
     <string name="developer_section_title">Developer</string>
     <string name="danger_zone_title">Danger Zone</string>
-    <string name="auto_connect_on_startup_title">Auto-connect on startup</string>
+    <string name="auto_connect_on_startup_title">Automatically receive when opening openScale</string>
+    <string name="auto_connect_on_startup_desc">Search all saved Bluetooth devices and process the first supported device found.</string>
     <!-- Scale Configuration (generic, shown when a handler declares config fields) -->
     <string name="scale_configuration_title">Scale Configuration</string>
     <string name="no_special_configuration_available">No additional special configuration available for this device.</string>

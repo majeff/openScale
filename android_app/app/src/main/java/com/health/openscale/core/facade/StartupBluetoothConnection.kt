@@ -15,24 +15,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal sealed interface StartupBluetoothAttempt {
-    data object Skip : StartupBluetoothAttempt
-    data object AlreadyConnected : StartupBluetoothAttempt
-    data class Started(val job: Job) : StartupBluetoothAttempt
+internal sealed interface BluetoothConnectionAttempt {
+    data object Skip : BluetoothConnectionAttempt
+    data object AlreadyConnected : BluetoothConnectionAttempt
+    data class Started(val job: Job) : BluetoothConnectionAttempt
 }
 
-internal suspend fun <T> connectFirstAvailableAtStartup(
+internal suspend fun <T> connectFirstAvailableDevice(
     devices: List<T>,
     status: StateFlow<ConnectionStatus>,
     timeoutMillis: Long,
-    start: suspend (T) -> StartupBluetoothAttempt,
+    start: suspend (T) -> BluetoothConnectionAttempt,
     onFailure: (T) -> Unit
 ): Boolean {
     for (device in devices) {
         when (val attempt = start(device)) {
-            StartupBluetoothAttempt.Skip -> continue
-            StartupBluetoothAttempt.AlreadyConnected -> return true
-            is StartupBluetoothAttempt.Started -> {
+            BluetoothConnectionAttempt.Skip -> continue
+            BluetoothConnectionAttempt.AlreadyConnected -> return true
+            is BluetoothConnectionAttempt.Started -> {
                 val result = withTimeoutOrNull(timeoutMillis) {
                     attempt.job.join()
                     status.first {

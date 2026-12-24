@@ -30,17 +30,17 @@ class StartupBluetoothConnectionTest {
         val attempted = mutableListOf<Int>()
         val failed = mutableListOf<Int>()
 
-        val connected = connectFirstAvailableAtStartup(listOf(1, 2, 3, 4), status, 1_000, { device ->
+        val connected = connectFirstAvailableDevice(listOf(1, 2, 3, 4), status, 1_000, { device ->
             attempted += device
             when (device) {
-                1 -> StartupBluetoothAttempt.Skip
+                1 -> BluetoothConnectionAttempt.Skip
                 2 -> {
                     status.value = ConnectionStatus.FAILED
-                    StartupBluetoothAttempt.Started(completedJob())
+                    BluetoothConnectionAttempt.Started(completedJob())
                 }
                 else -> {
                     status.value = ConnectionStatus.CONNECTED
-                    StartupBluetoothAttempt.Started(completedJob())
+                    BluetoothConnectionAttempt.Started(completedJob())
                 }
             }
         }, { failed += it })
@@ -56,10 +56,10 @@ class StartupBluetoothConnectionTest {
         val attempted = mutableListOf<Int>()
         val failed = mutableListOf<Int>()
         val result = async {
-            connectFirstAvailableAtStartup(listOf(1, 2), status, 1_000, { device ->
+            connectFirstAvailableDevice(listOf(1, 2), status, 1_000, { device ->
                 attempted += device
                 status.value = if (device == 1) ConnectionStatus.CONNECTING else ConnectionStatus.BROADCAST_LISTENING
-                StartupBluetoothAttempt.Started(completedJob())
+                BluetoothConnectionAttempt.Started(completedJob())
             }, { failed += it })
         }
 
@@ -79,10 +79,10 @@ class StartupBluetoothConnectionTest {
         val selected = "selected"
         val ordered = listOf("other", "selected").sortedWith(compareByDescending { it == selected })
 
-        val connected = connectFirstAvailableAtStartup(ordered, status, 1_000, { device ->
+        val connected = connectFirstAvailableDevice(ordered, status, 1_000, { device ->
             attempted += device
             status.value = ConnectionStatus.CONNECTED
-            StartupBluetoothAttempt.Started(completedJob())
+            BluetoothConnectionAttempt.Started(completedJob())
         }, {})
 
         assertThat(connected).isTrue()
@@ -94,9 +94,9 @@ class StartupBluetoothConnectionTest {
         val status = MutableStateFlow(ConnectionStatus.CONNECTING)
         val attempted = mutableListOf<Int>()
         val result = async {
-            connectFirstAvailableAtStartup(listOf(1, 2), status, 1_000, { device ->
+            connectFirstAvailableDevice(listOf(1, 2), status, 1_000, { device ->
                 attempted += device
-                StartupBluetoothAttempt.Started(completedJob())
+                BluetoothConnectionAttempt.Started(completedJob())
             }, {})
         }
         runCurrent()

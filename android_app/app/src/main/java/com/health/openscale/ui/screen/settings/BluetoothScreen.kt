@@ -22,6 +22,7 @@ import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,6 +67,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -132,6 +134,7 @@ fun BluetoothScreen(
     val connectionError by bluetoothViewModel.connectionError.collectAsState()
     val savedSupport by bluetoothViewModel.savedDeviceSupport.collectAsState()
     val developerModeEnabled by bluetoothViewModel.developerModeEnabled.collectAsStateWithLifecycle(false)
+    val autoConnectOnStartup by bluetoothViewModel.autoConnectOnStartup.collectAsStateWithLifecycle(false)
 
     // Local UI state
     var hasPermissions by remember { mutableStateOf(false) }
@@ -146,7 +149,7 @@ fun BluetoothScreen(
         scope.launch {
             try {
                 if (debug) bluetoothViewModel.saveDeviceForDebug(device)
-                else bluetoothViewModel.saveDeviceAsPreferred(device)
+                else bluetoothViewModel.addSavedDevice(device)
                 val message = when {
                     debug -> resources.getString(R.string.snackbar_developer_for_device_enable_logs)
                     device.isSupported -> resources.getString(R.string.bluetooth_device_added, device.name)
@@ -267,6 +270,33 @@ fun BluetoothScreen(
                 })
             }
             else -> {
+                OutlinedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                        .clickable { bluetoothViewModel.setAutoConnectOnStartup(!autoConnectOnStartup) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.auto_connect_on_startup_title),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(R.string.auto_connect_on_startup_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = autoConnectOnStartup, onCheckedChange = null)
+                    }
+                }
+
                 // --- SAVED DEVICE CARD (only if a device is actually saved) ---
                 val hasSaved = savedDevice != null
                 if (hasSaved) {

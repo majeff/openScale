@@ -703,7 +703,7 @@ class FakeBluetoothFacade @Inject constructor(private val scaleFactory: ScaleFac
     override fun connectToSavedDevice() {}
     override fun attemptAutoConnectToSavedDevice() {}
     override fun disconnect() {}
-    override suspend fun saveAsPreferred(device: ScannedDeviceInfo) {}
+    override suspend fun addSavedDevice(device: ScannedDeviceInfo) {}
     override suspend fun saveForDebug(device: ScannedDeviceInfo) {}
     override fun selectSavedDevice(address: String) {}
     override fun removeSavedDevice() {}
