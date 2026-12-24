@@ -181,7 +181,9 @@ object LocaleUtils {
     @JvmStatic
     fun maxFractionFor(unit: UnitType): Int = when (unit) {
         UnitType.KG, UnitType.INCH -> 2
-        UnitType.KCAL, UnitType.BPM -> 0
+        UnitType.KCAL, UnitType.BPM, UnitType.COUNT, UnitType.MINUTE -> 0
+        UnitType.METER -> 0
+        UnitType.CELSIUS -> 1
         else -> 1
     }
 

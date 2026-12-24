@@ -392,6 +392,10 @@ object GenericValueJson {
         UnitType.CM, UnitType.INCH -> "cm"
         UnitType.KCAL -> "kcal"
         UnitType.BPM -> "/min"
+        UnitType.COUNT -> "1"
+        UnitType.METER -> "m"
+        UnitType.MINUTE -> "min"
+        UnitType.CELSIUS -> "Cel"
         UnitType.OHM -> "Ohm"
         UnitType.MMHG -> "mm[Hg]"
         UnitType.GLUCOSE_MG_DL, UnitType.GLUCOSE_MMOL_L,

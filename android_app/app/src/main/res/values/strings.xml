@@ -184,6 +184,14 @@
     <string name="measurement_type_fat_caliper">Fat Caliper</string>
     <string name="measurement_type_bmr">BMR</string>
     <string name="measurement_type_heart_rate">Heart Rate</string>
+    <string name="measurement_type_oxygen_saturation">Blood Oxygen</string>
+    <string name="measurement_type_body_temperature">Body Temperature</string>
+    <string name="measurement_type_steps">Steps</string>
+    <string name="measurement_type_distance">Distance</string>
+    <string name="measurement_type_exercise_duration">Exercise Duration</string>
+    <string name="measurement_type_active_calories">Active Calories</string>
+    <string name="measurement_type_total_calories">Total Calories</string>
+    <string name="measurement_type_sleep_duration">Sleep Duration</string>
     <string name="measurement_type_systolic_pressure">Systolic pressure</string>
     <string name="measurement_type_diastolic_pressure">Diastolic pressure</string>
     <string name="measurement_type_blood_glucose">Blood glucose</string>

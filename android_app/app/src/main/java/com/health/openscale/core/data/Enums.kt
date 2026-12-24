@@ -382,6 +382,10 @@ enum class UnitType(val displayName: String) {
     INCH("in"),
     KCAL("kcal"),
     BPM("bpm"),
+    COUNT("count"),
+    METER("m"),
+    MINUTE("min"),
+    CELSIUS("°C"),
     OHM("Ω"),
     MMHG("mmHg"),
     GLUCOSE_MG_DL("mg/dL"),
@@ -473,6 +477,24 @@ value class Kcal(override val value: Float) : UnitValue {
 /** An electrical resistance in ohms — the impedance keys. */
 @JvmInline
 value class Ohm(override val value: Float) : UnitValue {
+    override fun toString(): String = value.toString()
+}
+
+/** 公尺距離。 */
+@JvmInline
+value class Meter(override val value: Float) : UnitValue {
+    override fun toString(): String = value.toString()
+}
+
+/** 以分鐘表示的時長。 */
+@JvmInline
+value class Minute(override val value: Float) : UnitValue {
+    override fun toString(): String = value.toString()
+}
+
+/** 以攝氏度表示的體溫。 */
+@JvmInline
+value class Celsius(override val value: Float) : UnitValue {
     override fun toString(): String = value.toString()
 }
 

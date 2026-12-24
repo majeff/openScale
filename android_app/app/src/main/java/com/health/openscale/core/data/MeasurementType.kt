@@ -365,6 +365,52 @@ data class MeasurementType(
                 false, true, false, false, false
             )
         )
+        /** 血氧飽和度百分比。 */
+        val OXYGEN_SATURATION: Key<Percent> = builtinFloat(
+            "oxygen_saturation", R.string.measurement_type_oxygen_saturation,
+            listOf(UnitType.PERCENT), 0xFF00ACC1, MeasurementTypeIcon.IC_M_WATER_DROP,
+            validRange = ValidRange.PERCENT
+        )
+        /** 攝氏體溫。 */
+        val BODY_TEMPERATURE: Key<Celsius> = builtinFloat(
+            "body_temperature", R.string.measurement_type_body_temperature,
+            listOf(UnitType.CELSIUS), 0xFFFF7043, MeasurementTypeIcon.IC_M_TEMPERATURE,
+            validRange = validRange(25f..45f)
+        )
+        /** 區間累計步數。 */
+        val STEPS: Key<Int> = reg(
+            Key(
+                BUILTIN_PREFIX + "steps", R.string.measurement_type_steps,
+                InputFieldType.INT, UnitType.COUNT, listOf(UnitType.COUNT), listOf(InputFieldType.INT),
+                UnitType.COUNT, 0xFF26A69A.toInt(), MeasurementTypeIcon.IC_M_STEPS,
+                false, true, false, false, false
+            )
+        )
+        /** 區間移動距離，單位為公尺。 */
+        val DISTANCE: Key<Meter> = builtinFloat(
+            "distance", R.string.measurement_type_distance,
+            listOf(UnitType.METER), 0xFF42A5F5, MeasurementTypeIcon.IC_M_DISTANCE
+        )
+        /** 運動 session 時長，單位為分鐘。 */
+        val EXERCISE_DURATION: Key<Minute> = builtinFloat(
+            "exercise_duration", R.string.measurement_type_exercise_duration,
+            listOf(UnitType.MINUTE), 0xFF7E57C2, MeasurementTypeIcon.IC_M_WORKOUT
+        )
+        /** 活動消耗熱量，單位為千卡。 */
+        val ACTIVE_CALORIES: Key<Kcal> = builtinFloat(
+            "active_calories", R.string.measurement_type_active_calories,
+            listOf(UnitType.KCAL), 0xFFFF9800, MeasurementTypeIcon.IC_CALORIES
+        )
+        /** 總消耗熱量，單位為千卡。 */
+        val TOTAL_CALORIES: Key<Kcal> = builtinFloat(
+            "total_calories", R.string.measurement_type_total_calories,
+            listOf(UnitType.KCAL), 0xFFFB8C00, MeasurementTypeIcon.IC_CALORIES
+        )
+        /** 睡眠 session 時長，單位為分鐘。 */
+        val SLEEP_DURATION: Key<Minute> = builtinFloat(
+            "sleep_duration", R.string.measurement_type_sleep_duration,
+            listOf(UnitType.MINUTE), 0xFF5C6BC0, MeasurementTypeIcon.IC_M_SLEEP
+        )
 
         /** All predefined keys, in canonical display order. */
         val allKeys: List<Key<*>> = ordered.toList()

@@ -166,6 +166,14 @@
   <string name="measurement_type_fat_caliper">皮脂夾體脂</string>
   <string name="measurement_type_bmr">基礎代謝率</string>
   <string name="measurement_type_heart_rate">心率</string>
+  <string name="measurement_type_oxygen_saturation">血氧濃度</string>
+  <string name="measurement_type_body_temperature">體溫</string>
+  <string name="measurement_type_steps">步數</string>
+  <string name="measurement_type_distance">距離</string>
+  <string name="measurement_type_exercise_duration">運動時長</string>
+  <string name="measurement_type_active_calories">活動熱量</string>
+  <string name="measurement_type_total_calories">總熱量</string>
+  <string name="measurement_type_sleep_duration">睡眠時長</string>
   <string name="measurement_type_systolic_pressure">收縮壓</string>
   <string name="measurement_type_diastolic_pressure">舒張壓</string>
   <string name="measurement_type_blood_glucose">血糖</string>

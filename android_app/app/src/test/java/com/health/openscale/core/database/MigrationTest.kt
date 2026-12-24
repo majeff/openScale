@@ -56,7 +56,7 @@ class MigrationTest {
     }
 
     @Test
-    fun legacyV6_migratesToCurrent_mappingEnumsAndPreservingData() = runBlocking {
+    fun legacyV6_migratesToCurrent_mappingEnumsAndPreservingData(): Unit = runBlocking {
         val dbFile = context.getDatabasePath(AppDatabase.DATABASE_NAME)
         dbFile.parentFile?.mkdirs()
         if (dbFile.exists()) dbFile.delete()
@@ -93,6 +93,18 @@ class MigrationTest {
         assertThat(types).hasSize(MeasurementType.allKeys.size)
         assertThat(types.map { it.identity }).containsNoDuplicates()
         assertThat(types.all { it.isBuiltIn() }).isTrue()
+        assertThat(types.map { it.identity }).containsAtLeastElementsIn(
+            listOf(
+                MeasurementType.STEPS.identity,
+                MeasurementType.DISTANCE.identity,
+                MeasurementType.EXERCISE_DURATION.identity,
+                MeasurementType.ACTIVE_CALORIES.identity,
+                MeasurementType.TOTAL_CALORIES.identity,
+                MeasurementType.BODY_TEMPERATURE.identity,
+                MeasurementType.OXYGEN_SATURATION.identity,
+                MeasurementType.SLEEP_DURATION.identity,
+            )
+        )
     }
 
     /**

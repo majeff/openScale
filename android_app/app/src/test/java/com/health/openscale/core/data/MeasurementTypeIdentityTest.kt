@@ -56,7 +56,12 @@ class MeasurementTypeIdentityTest {
     private val registryNames = historicalEnumNames.toMutableList().apply {
         add(indexOf("COMMENT") + 1, "PHOTO")
         add("SOURCE")
-        addAll(listOf("SYSTOLIC_PRESSURE", "DIASTOLIC_PRESSURE", "BLOOD_GLUCOSE", "URIC_ACID", "GLUCOSE_MEAL_CONTEXT"))
+        addAll(listOf(
+            "SYSTOLIC_PRESSURE", "DIASTOLIC_PRESSURE", "BLOOD_GLUCOSE", "URIC_ACID",
+            "GLUCOSE_MEAL_CONTEXT", "OXYGEN_SATURATION", "BODY_TEMPERATURE", "STEPS",
+            "DISTANCE", "EXERCISE_DURATION", "ACTIVE_CALORIES", "TOTAL_CALORIES",
+            "SLEEP_DURATION"
+        ))
     }
 
     @Test
@@ -74,6 +79,20 @@ class MeasurementTypeIdentityTest {
         val rows = MeasurementType.seedRows()
         assertThat(rows.map { MeasurementType.identityColumnKey(it.identity) })
             .containsExactlyElementsIn(registryNames).inOrder()
+    }
+
+    @Test
+    fun `health records use canonical units and stable identities`() {
+        assertThat(MeasurementType.STEPS.identity).isEqualTo("builtin.steps")
+        assertThat(MeasurementType.STEPS.inputType).isEqualTo(InputFieldType.INT)
+        assertThat(MeasurementType.STEPS.defaultUnit).isEqualTo(UnitType.COUNT)
+        assertThat(MeasurementType.DISTANCE.defaultUnit).isEqualTo(UnitType.METER)
+        assertThat(MeasurementType.EXERCISE_DURATION.defaultUnit).isEqualTo(UnitType.MINUTE)
+        assertThat(MeasurementType.SLEEP_DURATION.defaultUnit).isEqualTo(UnitType.MINUTE)
+        assertThat(MeasurementType.BODY_TEMPERATURE.defaultUnit).isEqualTo(UnitType.CELSIUS)
+        assertThat(MeasurementType.OXYGEN_SATURATION.defaultUnit).isEqualTo(UnitType.PERCENT)
+        assertThat(MeasurementType.ACTIVE_CALORIES.defaultUnit).isEqualTo(UnitType.KCAL)
+        assertThat(MeasurementType.TOTAL_CALORIES.defaultUnit).isEqualTo(UnitType.KCAL)
     }
 
     @Test
@@ -154,7 +173,7 @@ class MeasurementTypeIdentityTest {
 
     @Test
     fun `a typed-in column is normalised and handed back as an identity`() {
-        assertThat(MeasurementType.userIdentityFrom("STEPS", emptySet())).isEqualTo("user.steps")
+        assertThat(MeasurementType.userIdentityFrom("DAILY_STEPS", emptySet())).isEqualTo("user.daily_steps")
         assertThat(MeasurementType.userIdentityFrom("Blood pressure (sys)", emptySet()))
             .isEqualTo("user.blood_pressure_sys")
     }
@@ -163,7 +182,8 @@ class MeasurementTypeIdentityTest {
     fun `a typed-in column that is not free comes back as null`() {
         val taken = setOf("SCHRITTE", "SEGMENTAL_FAT_LEFT_ARM")
 
-        assertThat(MeasurementType.userIdentityFrom("STEPS", taken)).isEqualTo("user.steps")
+        assertThat(MeasurementType.userIdentityFrom("DAILY_STEPS", taken)).isEqualTo("user.daily_steps")
+        assertThat(MeasurementType.userIdentityFrom("STEPS", emptySet())).isNull()
         // Nothing is numbered away, unlike userIdentityFor: the user asked for that exact
         // column, so the editor has to say no.
         assertThat(MeasurementType.userIdentityFrom("Schritte", taken)).isNull()

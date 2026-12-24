@@ -19,12 +19,15 @@ package com.health.openscale.core.bluetooth.data
 
 import com.health.openscale.core.data.Bpm
 import com.health.openscale.core.data.Cm
+import com.health.openscale.core.data.Celsius
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Kcal
 import com.health.openscale.core.data.Kg
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.ValidRange
 import com.health.openscale.core.data.MeasurementValue
+import com.health.openscale.core.data.Meter
+import com.health.openscale.core.data.Minute
 import com.health.openscale.core.data.Ohm
 import com.health.openscale.core.data.Percent
 import com.health.openscale.core.data.UnitType
@@ -173,6 +176,9 @@ class ScaleMeasurement(
                             UnitType.CM -> Cm(wire)
                             UnitType.KCAL -> Kcal(wire)
                             UnitType.OHM -> Ohm(wire)
+                            UnitType.METER -> Meter(wire)
+                            UnitType.MINUTE -> Minute(wire)
+                            UnitType.CELSIUS -> Celsius(wire)
                             else -> wire
                         }
                     }
