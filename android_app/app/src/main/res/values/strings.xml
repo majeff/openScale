@@ -208,6 +208,9 @@
     <string name="measurement_category_body">Weight and body measurements</string>
     <string name="measurement_category_blood_pressure">Blood pressure</string>
     <string name="measurement_category_glucose_uric_acid">Blood glucose and uric acid</string>
+    <string name="measurement_category_vitals">Vitals</string>
+    <string name="measurement_category_activity">Activity</string>
+    <string name="measurement_category_sleep">Sleep</string>
     <string name="measurement_category_invalid_values">Enter positive values for both blood pressure readings, or at least one blood glucose or uric acid reading.</string>
     <string name="measurement_type_impedance">Impedance (high)</string>
     <string name="measurement_type_impedance_low">Impedance (low)</string>

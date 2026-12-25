@@ -21,6 +21,7 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.MeasurementType
+import com.health.openscale.core.data.MeasurementRecordKind
 import com.health.openscale.core.model.EnrichedMeasurement
 import com.health.openscale.testutil.Fixtures
 import org.junit.Test
@@ -75,6 +76,46 @@ class MeasurementAggregationUseCaseTest {
     }
 
     @Test
+    fun aggregate_assignsSleepToWakeDayButExerciseToStartDay() {
+        val sleep = Fixtures.type(id = 3, identity = MeasurementType.SLEEP_DURATION.identity)
+        val exercise = Fixtures.type(id = 4, identity = MeasurementType.EXERCISE_DURATION.identity)
+        val start = Fixtures.ts(2025, 4, 7, 23)
+        val end = Fixtures.ts(2025, 4, 8, 7)
+        val sleepMwv = Fixtures.mwv(
+            1,
+            start,
+            listOf(Fixtures.valueWithType(sleep, 480f, 1)),
+        )
+        val exerciseMwv = Fixtures.mwv(
+            2,
+            start,
+            listOf(Fixtures.valueWithType(exercise, 60f, 2)),
+        )
+        val input = listOf(
+            Fixtures.enriched(sleepMwv.copy(measurement = sleepMwv.measurement.copy(
+                endTimestamp = end,
+                recordKind = MeasurementRecordKind.SESSION,
+            ))),
+            Fixtures.enriched(exerciseMwv.copy(measurement = exerciseMwv.measurement.copy(
+                endTimestamp = end,
+                recordKind = MeasurementRecordKind.SESSION,
+            ))),
+        )
+
+        val wakeDay = useCase.aggregate(input, AggregationLevel.DAY)
+        assertThat(useCase.aggregate(input, AggregationLevel.NONE).single {
+            it.enriched.measurementWithValues.values.first().type.id == sleep.id
+        }.enriched.measurementWithValues.measurement.timestamp).isEqualTo(end)
+        assertThat(wakeDay).hasSize(2)
+        val sleepPeriod = AggregationLevel.DAY.periodBounds(end).first
+        val exercisePeriod = AggregationLevel.DAY.periodBounds(start).first
+        assertThat(wakeDay.single { it.enriched.measurementWithValues.values.first().type.id == sleep.id }
+            .periodStartMillis).isEqualTo(sleepPeriod)
+        assertThat(wakeDay.single { it.enriched.measurementWithValues.values.first().type.id == exercise.id }
+            .periodStartMillis).isEqualTo(exercisePeriod)
+    }
+
+    @Test
     fun aggregate_day_separatesDifferentDays() {
         val input = listOf(
             em(1, Fixtures.ts(2025, 4, 7), 80f),
@@ -122,6 +163,35 @@ class MeasurementAggregationUseCaseTest {
         // floatValue stays populated too, so consumers reading either field agree.
         assertThat(aggregated.floatValue).isNotNull()
         assertThat(aggregated.floatValue!!).isWithin(1e-3f).of(65f)
+    }
+
+    @Test
+    fun aggregate_day_sumsActivityIntervalsButAveragesVitals() {
+        val steps = Fixtures.type(
+            id = 3,
+            identity = MeasurementType.STEPS.identity,
+            inputType = InputFieldType.INT,
+        )
+        val sleep = Fixtures.type(id = 4, identity = MeasurementType.SLEEP_DURATION.identity)
+        val input = listOf(500, 700).mapIndexed { index, value ->
+            Fixtures.enriched(
+                Fixtures.mwv(
+                    measurementId = index + 1,
+                    timestamp = Fixtures.ts(2025, 4, 7, 8 + index * 2),
+                    values = listOf(
+                        Fixtures.intValueWithType(steps, value, index + 1),
+                        Fixtures.valueWithType(sleep, (360f + index * 60f), index + 1),
+                        Fixtures.intValueWithType(heartRate, 60 + index * 20, index + 1),
+                    ),
+                )
+            )
+        }
+
+        val values = useCase.aggregate(input, AggregationLevel.DAY).single()
+            .enriched.measurementWithValues.values.associateBy { it.type.id }
+        assertThat(values.getValue(steps.id).value.intValue).isEqualTo(1200)
+        assertThat(values.getValue(sleep.id).value.floatValue).isWithin(1e-3f).of(780f)
+        assertThat(values.getValue(heartRate.id).value.intValue).isEqualTo(70)
     }
 
     @Test

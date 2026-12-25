@@ -126,12 +126,15 @@ class MeasurementCategoryPipelineTest {
     fun categoryIsAppliedBeforeDailyAveragingAndCounting() = runBlocking {
         val pressure = pipeline(MeasurementOverviewCategory.BLOOD_PRESSURE, AggregationLevel.DAY).last()
         val body = pipeline(MeasurementOverviewCategory.BODY, AggregationLevel.DAY).single()
+        val vitals = pipeline(MeasurementOverviewCategory.VITALS, AggregationLevel.DAY).last()
         val all = pipeline(MeasurementOverviewCategory.ALL, AggregationLevel.DAY).last()
 
         assertThat(pressure.aggregatedFromCount).isEqualTo(3)
         assertThat(pressure.pulse()).isEqualTo(77)
-        assertThat(body.aggregatedFromCount).isEqualTo(3)
-        assertThat(body.pulse()).isEqualTo(103)
+        assertThat(body.aggregatedFromCount).isEqualTo(2)
+        assertThat(body.pulse()).isEqualTo(95)
+        assertThat(vitals.aggregatedFromCount).isEqualTo(5)
+        assertThat(vitals.pulse()).isEqualTo(90)
         assertThat(all.aggregatedFromCount).isEqualTo(6)
         assertThat(all.pulse()).isEqualTo(90)
 

@@ -20,6 +20,8 @@ package com.health.openscale.core.usecase
 import com.health.openscale.core.data.AggregationLevel
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementRecordKind
+import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.Trend
 import com.health.openscale.core.model.AggregatedMeasurement
 import com.health.openscale.core.model.EnrichedMeasurement
@@ -51,6 +53,14 @@ import kotlin.math.roundToInt
  */
 @Singleton
 class MeasurementAggregationUseCase @Inject constructor() {
+    private val additiveAggregationKeys = setOf(
+        MeasurementType.STEPS,
+        MeasurementType.DISTANCE,
+        MeasurementType.EXERCISE_DURATION,
+        MeasurementType.ACTIVE_CALORIES,
+        MeasurementType.TOTAL_CALORIES,
+        MeasurementType.SLEEP_DURATION,
+    )
 
     /**
      * Aggregates [measurements] according to [level].
@@ -74,10 +84,15 @@ class MeasurementAggregationUseCase @Inject constructor() {
 
         if (level == AggregationLevel.NONE) {
             return measurements.map { em ->
-                val ts = em.measurementWithValues.measurement.timestamp
+                val original = em.measurementWithValues.measurement
+                val ts = aggregationTimestamp(em)
+                val displayMeasurement = if (ts == original.timestamp) original else original.copy(timestamp = ts)
+                val displayEnriched = if (displayMeasurement === original) em else em.copy(
+                    measurementWithValues = em.measurementWithValues.copy(measurement = displayMeasurement)
+                )
                 val (periodStart, periodEnd) = level.periodBounds(ts, zone, weekFields)
                 AggregatedMeasurement(
-                    enriched             = em,
+                    enriched             = displayEnriched,
                     aggregatedFromCount  = 1,
                     periodStartMillis    = periodStart,
                     periodEndMillis      = periodEnd,
@@ -89,7 +104,7 @@ class MeasurementAggregationUseCase @Inject constructor() {
         // Group by the very key the entry will carry, so the two can never drift apart.
         val grouped: Map<String, List<EnrichedMeasurement>> = measurements
             .groupBy { em ->
-                level.periodKey(em.measurementWithValues.measurement.timestamp, zone, weekFields)
+                level.periodKey(aggregationTimestamp(em), zone, weekFields)
             }
 
         // Build one aggregated entry per group, sorted oldest → newest for diff calculation
@@ -105,6 +120,18 @@ class MeasurementAggregationUseCase @Inject constructor() {
     // ---------------------------------------------------------------------------
     // Private helpers
     // ---------------------------------------------------------------------------
+
+    /** 睡眠歸入起床日，interval 活動歸入結束日；運動 session 保留開始時間。 */
+    private fun aggregationTimestamp(measurement: EnrichedMeasurement): Long {
+        val record = measurement.measurementWithValues.measurement
+        val keys = measurement.measurementWithValues.values.map { it.type.key }.toSet()
+        return when {
+            MeasurementType.SLEEP_DURATION in keys -> record.endTimestamp ?: record.timestamp
+            record.recordKind == MeasurementRecordKind.INTERVAL &&
+                keys.any { it in additiveAggregationKeys } -> record.endTimestamp ?: record.timestamp
+            else -> record.timestamp
+        }
+    }
 
     /**
      * Builds a single [AggregatedMeasurement] from a group of measurements
@@ -122,7 +149,7 @@ class MeasurementAggregationUseCase @Inject constructor() {
     ): AggregatedMeasurement? {
         if (group.isEmpty()) return null
 
-        val timestamps   = group.map { it.measurementWithValues.measurement.timestamp }
+        val timestamps   = group.map(::aggregationTimestamp)
         val minTs        = timestamps.min()
         val maxTs        = timestamps.max()
         val midTimestamp = minTs + (maxTs - minTs) / 2L
@@ -143,16 +170,20 @@ class MeasurementAggregationUseCase @Inject constructor() {
         }
 
         val aggregatedValues: List<MeasurementValueWithType> = sumByTypeId.values.map { (vwt, nums) ->
-            val avg          = nums.average().toFloat()
+            val aggregateValue = if (vwt.type.key in additiveAggregationKeys) {
+                nums.sum()
+            } else {
+                nums.average().toFloat()
+            }
             val syntheticVal = vwt.value.copy(
                 id            = -1,
                 measurementId = -1,
-                floatValue    = avg,
+                floatValue    = aggregateValue,
                 // The synthetic value keeps the original type, so consumers still switch on
                 // InputFieldType.INT and read intValue. Leaving it null made INT-typed
                 // measurements read as absent everywhere downstream.
                 intValue      = if (vwt.type.inputType == InputFieldType.INT) {
-                    avg.roundToInt()
+                    aggregateValue.roundToInt()
                 } else {
                     null
                 },

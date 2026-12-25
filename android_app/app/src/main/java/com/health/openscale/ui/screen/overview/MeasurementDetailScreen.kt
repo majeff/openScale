@@ -121,7 +121,7 @@ import java.util.TimeZone
 import java.util.UUID
 
 internal enum class MeasurementEntryCategory {
-    ALL, BODY, BLOOD_PRESSURE, GLUCOSE_URIC_ACID;
+    ALL, BODY, BLOOD_PRESSURE, GLUCOSE_URIC_ACID, VITALS, ACTIVITY, SLEEP;
 
     fun includes(type: MeasurementType): Boolean {
         val common = setOf(
@@ -130,11 +130,28 @@ internal enum class MeasurementEntryCategory {
         )
         val pressure = setOf(MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE)
         val metabolic = setOf(MeasurementType.BLOOD_GLUCOSE, MeasurementType.URIC_ACID, MeasurementType.GLUCOSE_MEAL_CONTEXT)
+        val vitals = setOf(
+            MeasurementType.HEART_RATE,
+            MeasurementType.OXYGEN_SATURATION,
+            MeasurementType.BODY_TEMPERATURE,
+        )
+        val activity = setOf(
+            MeasurementType.STEPS,
+            MeasurementType.DISTANCE,
+            MeasurementType.EXERCISE_DURATION,
+            MeasurementType.ACTIVE_CALORIES,
+            MeasurementType.TOTAL_CALORIES,
+        )
+        val sleep = setOf(MeasurementType.SLEEP_DURATION)
         return when (this) {
             ALL -> true
-            BODY -> type.key !in pressure && type.key !in metabolic
+            BODY -> type.key !in pressure && type.key !in metabolic && type.key !in vitals &&
+                type.key !in activity && type.key !in sleep
             BLOOD_PRESSURE -> type.key in common || type.key in pressure || type.key == MeasurementType.HEART_RATE
             GLUCOSE_URIC_ACID -> type.key in common || type.key in metabolic
+            VITALS -> type.key in common || type.key in vitals
+            ACTIVITY -> type.key in common || type.key in activity
+            SLEEP -> type.key in common || type.key in sleep
         }
     }
 
@@ -150,6 +167,7 @@ internal enum class MeasurementEntryCategory {
         return when (this) {
             BLOOD_PRESSURE -> MeasurementType.SYSTOLIC_PRESSURE in keys && MeasurementType.DIASTOLIC_PRESSURE in keys
             GLUCOSE_URIC_ACID -> MeasurementType.BLOOD_GLUCOSE in keys || MeasurementType.URIC_ACID in keys
+            VITALS, ACTIVITY, SLEEP -> supplied.isNotEmpty()
         }
     }
 }

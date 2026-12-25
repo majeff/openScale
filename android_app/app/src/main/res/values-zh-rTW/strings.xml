@@ -734,6 +734,9 @@
   <string name="measurement_category_body">體重與身體數據</string>
   <string name="measurement_category_blood_pressure">血壓</string>
   <string name="measurement_category_glucose_uric_acid">血糖與尿酸</string>
+  <string name="measurement_category_vitals">生命徵象</string>
+  <string name="measurement_category_activity">活動</string>
+  <string name="measurement_category_sleep">睡眠</string>
   <string name="measurement_category_invalid_values">請輸入大於零的收縮壓及舒張壓，或至少一筆大於零的血糖或尿酸數值。</string>
   <string name="import_error_generic">匯入時發生錯誤：%1$s</string>
   <string name="csv_import_ambiguous_clinical_column">欄位 %1$s 對應多個量測類型。請將欄名改為正確的識別名稱（%2$s），再重新匯入。</string>

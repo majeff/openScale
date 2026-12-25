@@ -53,6 +53,27 @@ class MeasurementEntryCategoryTest {
     }
 
     @Test
+    fun healthCategoriesKeepOnlyTheirOwnMetricsAndAcceptOnePositiveReading() {
+        assertThat(MeasurementEntryCategory.VITALS.includes(type(MeasurementType.HEART_RATE))).isTrue()
+        assertThat(MeasurementEntryCategory.VITALS.includes(type(MeasurementType.STEPS))).isFalse()
+        assertThat(MeasurementEntryCategory.ACTIVITY.includes(type(MeasurementType.STEPS))).isTrue()
+        assertThat(MeasurementEntryCategory.ACTIVITY.includes(type(MeasurementType.SLEEP_DURATION))).isFalse()
+        assertThat(MeasurementEntryCategory.SLEEP.includes(type(MeasurementType.SLEEP_DURATION))).isTrue()
+        assertThat(
+            MeasurementEntryCategory.ACTIVITY.isComplete(
+                types,
+                mapOf(value(MeasurementType.STEPS, "1250")),
+            )
+        ).isTrue()
+        assertThat(
+            MeasurementEntryCategory.SLEEP.isComplete(
+                types,
+                mapOf(value(MeasurementType.SLEEP_DURATION, "0")),
+            )
+        ).isFalse()
+    }
+
+    @Test
     fun clinicalFormsRequirePositiveFiniteReadingsAndCompletePressurePair() {
         val bloodPressure = MeasurementEntryCategory.BLOOD_PRESSURE
         val sys = value(MeasurementType.SYSTOLIC_PRESSURE, "120")
@@ -80,8 +101,14 @@ class MeasurementEntryCategoryTest {
         assertThat(MeasurementOverviewCategory.GLUCOSE_URIC_ACID.matches(glucose)).isTrue()
         assertThat(MeasurementOverviewCategory.BODY.matches(glucose)).isFalse()
         assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.GLUCOSE_MEAL_CONTEXT)))).isFalse()
-        assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.HEART_RATE)))).isTrue()
+        assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.HEART_RATE)))).isFalse()
+        assertThat(MeasurementOverviewCategory.VITALS.matches(listOf(type(MeasurementType.HEART_RATE)))).isTrue()
         assertThat(MeasurementOverviewCategory.BLOOD_PRESSURE.matches(listOf(type(MeasurementType.HEART_RATE)))).isFalse()
-        assertThat(MeasurementOverviewCategory.entries.all { it.matches(mixed) }).isTrue()
+        assertThat(MeasurementOverviewCategory.ACTIVITY.matches(listOf(type(MeasurementType.STEPS)))).isTrue()
+        assertThat(MeasurementOverviewCategory.SLEEP.matches(listOf(type(MeasurementType.SLEEP_DURATION)))).isTrue()
+        assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.STEPS)))).isFalse()
+        assertThat(MeasurementOverviewCategory.BODY.matches(listOf(type(MeasurementType.SLEEP_DURATION)))).isFalse()
+        assertThat(MeasurementOverviewCategory.BLOOD_PRESSURE.matches(mixed)).isTrue()
+        assertThat(MeasurementOverviewCategory.GLUCOSE_URIC_ACID.matches(mixed)).isTrue()
     }
 }
