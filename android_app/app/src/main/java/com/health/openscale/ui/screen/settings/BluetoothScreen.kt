@@ -370,13 +370,10 @@ fun BluetoothScreen(
                         savedSupport?.let { support ->
                             CapabilityIconsRow(
                                 support = support,
-                                onExplain = { label, implemented ->
+                                onExplain = { label ->
                                     scope.launch {
                                         sharedViewModel.showSnackbar(
-                                            message = if (implemented)
-                                                resources.getString(R.string.cap_state_implemented, label)
-                                            else
-                                                resources.getString(R.string.cap_state_supported_only, label),
+                                            message = resources.getString(R.string.cap_state_implemented, label),
                                             duration = SnackbarDuration.Short
                                         )
                                     }
@@ -707,45 +704,32 @@ private fun DeveloperModeAlertDialog(
     )
 }
 
-/**
- * Compact, icon-only capability row:
- * - Implemented features: normal tint (onSurface)
- * - Supported-only (not implemented): reduced alpha (visibly "disabled")
- * Tap an icon to show a short explanation via Snackbar.
- */
+/** 僅顯示目前 handler 已實作且可實際接收的能力，避免把裝置潛在功能誤認為 openScale 支援。 */
 @Composable
 private fun CapabilityIconsRow(
     support: DeviceSupport,
-    onExplain: (label: String, implemented: Boolean) -> Unit
+    onExplain: (label: String) -> Unit
 ) {
-    val primary = MaterialTheme.colorScheme.onSurface
-    val disabled = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-
-    // Iterate in a stable order; only show capabilities that are at least supported.
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
     ) {
-        DeviceCapability.entries.forEach { cap ->
-            if (support.capabilities.contains(cap)) {
-                val impl = support.implemented.contains(cap)
-                val tint = if (impl) primary else disabled
-                val label = stringResource(cap.labelRes)
-
-                IconButton(onClick = {
-                    onExplain(label, impl)
-                }) {
-                    Icon(
-                        imageVector = cap.icon,
-                        contentDescription = label,
-                        tint = tint
-                    )
-                }
+        displayedCapabilities(support).forEach { cap ->
+            val label = stringResource(cap.labelRes)
+            IconButton(onClick = { onExplain(label) }) {
+                Icon(
+                    imageVector = cap.icon,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }
 }
+
+internal fun displayedCapabilities(support: DeviceSupport): List<DeviceCapability> =
+    DeviceCapability.entries.filter { it in support.implemented }
 
 /**
  * Card item for a discovered Bluetooth device.
