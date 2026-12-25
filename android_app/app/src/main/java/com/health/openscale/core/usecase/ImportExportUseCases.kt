@@ -25,6 +25,7 @@ import com.github.doyaaaaaken.kotlincsv.dsl.csvWriter
 import com.health.openscale.R
 import com.health.openscale.core.data.InputFieldType
 import com.health.openscale.core.data.Measurement
+import com.health.openscale.core.data.MeasurementRecordKind
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
 import com.health.openscale.core.data.MeasurementValue
@@ -176,6 +177,8 @@ class ImportExportUseCases @Inject constructor(
         val allCsvColumnKeys = buildList {
             add(dateColumnKey)
             add(timeColumnKey)
+            add(END_TIMESTAMP_COLUMN)
+            add(RECORD_KIND_COLUMN)
             add(sourceColumnKey)
             addAll(valueColumnKeys.sorted())
         }
@@ -200,6 +203,8 @@ class ImportExportUseCases @Inject constructor(
             val row = mutableMapOf<String, String?>(
                 dateColumnKey to dateFormatter.format(zdt),
                 timeColumnKey to timeFormatter.format(zdt),
+                END_TIMESTAMP_COLUMN to mwv.measurement.endTimestamp?.toString(),
+                RECORD_KIND_COLUMN to mwv.measurement.recordKind.name,
                 sourceColumnKey to mwv.measurement.source.encode(),
             )
 
@@ -359,6 +364,8 @@ class ImportExportUseCases @Inject constructor(
                 var dateIdx = -1
                 var timeIdx = -1
                 var dateTimeIdx = -1
+                var endTimestampIdx = -1
+                var recordKindIdx = -1
                 var sourceIdx = -1
                 val valueColumnMap = mutableMapOf<Int, MeasurementType>()
 
@@ -368,6 +375,8 @@ class ImportExportUseCases @Inject constructor(
                         dateIdx = row.indexOfFirst { it.equals(dateColumnKey, ignoreCase = true) }
                         timeIdx = row.indexOfFirst { it.equals(timeColumnKey, ignoreCase = true) }
                         dateTimeIdx = row.indexOfFirst { it.equals(dateTimeColumnKey, ignoreCase = true) }
+                        endTimestampIdx = row.indexOfFirst { it.equals(END_TIMESTAMP_COLUMN, ignoreCase = true) }
+                        recordKindIdx = row.indexOfFirst { it.equals(RECORD_KIND_COLUMN, ignoreCase = true) }
                         sourceIdx = row.indexOfFirst { it.equals(sourceColumnKey, ignoreCase = true) }
 
                         if (dateIdx == -1 && dateTimeIdx == -1) {
@@ -375,7 +384,9 @@ class ImportExportUseCases @Inject constructor(
                         }
 
                         row.forEachIndexed { colIdx, colName ->
-                            if (colIdx == dateIdx || colIdx == timeIdx || colIdx == dateTimeIdx || colIdx == sourceIdx) return@forEachIndexed
+                            if (colIdx in listOf(dateIdx, timeIdx, dateTimeIdx, endTimestampIdx, recordKindIdx, sourceIdx)) {
+                                return@forEachIndexed
+                            }
 
                             val matches = if (colName.startsWith(identityColumnPrefix, ignoreCase = true)) {
                                 val identity = colName.substring(identityColumnPrefix.length)
@@ -477,9 +488,15 @@ class ImportExportUseCases @Inject constructor(
 
                     val ts = LocalDateTime.of(parsedDate, parsedTime)
                         .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val endTimestamp = row.getOrNull(endTimestampIdx)?.takeIf { it.isNotBlank() }?.toLongOrNull()
+                    val recordKind = row.getOrNull(recordKindIdx)?.takeIf { it.isNotBlank() }
+                        ?.let { raw -> MeasurementRecordKind.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } }
+                        ?: MeasurementRecordKind.INSTANT
                     val measurement = Measurement(
                         userId = userId,
                         timestamp = ts,
+                        endTimestamp = endTimestamp,
+                        recordKind = recordKind,
                         source = row.getOrNull(sourceIdx)?.takeIf { it.isNotBlank() }?.let(MeasurementSource::parse) ?: MeasurementSource.Csv,
                     )
                     val values = mutableListOf<MeasurementValue>()
@@ -632,6 +649,8 @@ class ImportExportUseCases @Inject constructor(
     companion object {
         const val CSV_ENTRY = "measurements.csv"
         const val PHOTO_DIR = "photos"
+        private const val END_TIMESTAMP_COLUMN = "END_TIMESTAMP"
+        private const val RECORD_KIND_COLUMN = "RECORD_KIND"
         private const val identityColumnPrefix = "identity:"
         private val clinicalKeys = setOf(
             MeasurementType.SYSTOLIC_PRESSURE, MeasurementType.DIASTOLIC_PRESSURE,

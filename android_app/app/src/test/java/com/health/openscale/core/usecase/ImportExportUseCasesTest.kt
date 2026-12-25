@@ -124,9 +124,13 @@ class ImportExportUseCasesTest {
     }
 
     @Test
-    fun csvRoundTrip_keepsTheSource_andAFileWithoutOneImportsAsCsv() = runBlocking {
+    fun csvRoundTrip_keepsTheSourceAndTiming_andAFileWithoutOneImportsAsCsv() = runBlocking {
         val measurement = repo.getMeasurementsWithValuesForUser(userId).first().first().measurement
-        db.measurementDao().update(measurement.copy(source = MeasurementSource.Ble("beurer.bf710")))
+        db.measurementDao().update(measurement.copy(
+            source = MeasurementSource.Ble("beurer.bf710"),
+            endTimestamp = measurement.timestamp + 3_600_000L,
+            recordKind = com.health.openscale.core.data.MeasurementRecordKind.SESSION
+        ))
         val file = File(context.cacheDir, "source-${System.nanoTime()}.csv")
         val cr = context.contentResolver
 
@@ -135,8 +139,12 @@ class ImportExportUseCasesTest {
 
         repo.deleteAllMeasurementsForUser(userId)
         useCases.importUserFromCsv(userId, Uri.fromFile(file), cr).getOrThrow()
-        assertThat(repo.getMeasurementsWithValuesForUser(userId).first().map { it.measurement.source })
+        val restored = repo.getMeasurementsWithValuesForUser(userId).first().map { it.measurement }
+        assertThat(restored.map { it.source })
             .containsExactly(MeasurementSource.Ble("beurer.bf710"), MeasurementSource.Unknown)
+        val timed = restored.single { it.source is MeasurementSource.Ble }
+        assertThat(timed.endTimestamp).isEqualTo(timed.timestamp + 3_600_000L)
+        assertThat(timed.recordKind).isEqualTo(com.health.openscale.core.data.MeasurementRecordKind.SESSION)
 
         val withoutSource = File(context.cacheDir, "nosource-${System.nanoTime()}.csv")
         withoutSource.writeText("DATE,TIME,WEIGHT\n2026-01-02,08:00,72.5\n")
@@ -144,6 +152,29 @@ class ImportExportUseCasesTest {
         useCases.importUserFromCsv(userId, Uri.fromFile(withoutSource), cr).getOrThrow()
         assertThat(repo.getMeasurementsWithValuesForUser(userId).first().single().measurement.source)
             .isEqualTo(MeasurementSource.Csv)
+    }
+
+    @Test
+    fun csvRoundTrip_preservesSameTimestampWhenSourcesDiffer() = runBlocking {
+        val measurements = repo.getMeasurementsWithValuesForUser(userId).first().map { it.measurement }
+        db.measurementDao().update(measurements[0].copy(source = MeasurementSource.Csv))
+        db.measurementDao().update(measurements[1].copy(
+            timestamp = measurements[0].timestamp,
+            source = MeasurementSource.Provider("other.app", "record-2")
+        ))
+        val file = File(context.cacheDir, "same-time-${System.nanoTime()}.csv")
+        useCases.exportUserToCsv(userId, Uri.fromFile(file), context.contentResolver).getOrThrow()
+
+        repo.deleteAllMeasurementsForUser(userId)
+        val report = useCases.importUserFromCsv(userId, Uri.fromFile(file), context.contentResolver).getOrThrow()
+
+        assertThat(report.importedMeasurementsCount).isEqualTo(2)
+        val restored = repo.getMeasurementsWithValuesForUser(userId).first()
+        assertThat(restored).hasSize(2)
+        assertThat(restored.map { it.measurement.timestamp }).containsExactly(
+            measurements[0].timestamp, measurements[0].timestamp
+        )
+        Unit
     }
 
     @Test
