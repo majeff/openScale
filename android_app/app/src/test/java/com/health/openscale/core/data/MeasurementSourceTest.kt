@@ -39,6 +39,25 @@ class MeasurementSourceTest {
     }
 
     @Test
+    fun `provider source preserves external record metadata`() {
+        val service = MeasurementSource.providerService("Health Connect", mapOf(
+            "platform" to "Google Health Connect",
+            "sourcePackage" to "com.example.health",
+            "recordType" to "HeartRateRecord",
+            "externalId" to "record:42/sample:3"
+        ))
+        val source = MeasurementSource.parse(
+            MeasurementSource.Provider("com.health.openscale.sync", service).encode()
+        ) as MeasurementSource.Provider
+
+        assertThat(source.serviceName).isEqualTo("Health Connect")
+        assertThat(source.metadata("platform")).isEqualTo("Google Health Connect")
+        assertThat(source.metadata("sourcePackage")).isEqualTo("com.example.health")
+        assertThat(source.metadata("recordType")).isEqualTo("HeartRateRecord")
+        assertThat(source.metadata("externalId")).isEqualTo("record:42/sample:3")
+    }
+
+    @Test
     fun `stored strings keep their format`() {
         assertThat(MeasurementSource.Ble("beurer.bf710").encode()).isEqualTo("ble:beurer.bf710")
         assertThat(MeasurementSource.Provider("com.x", "wger").encode()).isEqualTo("provider:com.x/wger")

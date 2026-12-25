@@ -17,6 +17,10 @@
  */
 package com.health.openscale.core.data
 
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
 /** Where a [Measurement] came from, stored as its [encode]d string. */
 sealed interface MeasurementSource {
     /** Stored before sources were recorded. */
@@ -33,7 +37,16 @@ sealed interface MeasurementSource {
     data class Ble(val scaleId: String) : MeasurementSource
 
     /** Inserted by the app [packageName] through the content provider, from its [service] if it names one. */
-    data class Provider(val packageName: String, val service: String?) : MeasurementSource
+    data class Provider(val packageName: String, val service: String?) : MeasurementSource {
+        val serviceName: String? get() = service?.substringBefore('?')
+
+        fun metadata(key: String): String? = service
+            ?.substringAfter('?', "")
+            ?.split('&')
+            ?.mapNotNull { pair -> pair.split('=', limit = 2).takeIf { it.size == 2 } }
+            ?.firstOrNull { decode(it[0]) == key }
+            ?.let { decode(it[1]).removeLegacySuffix() }
+    }
 
     /** A value this version does not know (e.g. from a newer app's CSV), kept as it came. */
     data class Other(val raw: String) : MeasurementSource
@@ -49,6 +62,17 @@ sealed interface MeasurementSource {
     }
 
     companion object {
+        private fun decode(value: String) = URLDecoder.decode(value, StandardCharsets.UTF_8.name())
+        private fun String.removeLegacySuffix(): String = replace(Regex(" \\([^)]*\\)$"), "")
+
+        fun providerService(name: String, metadata: Map<String, String?> = emptyMap()): String =
+            metadata.filterValues { !it.isNullOrBlank() }.entries
+                .joinToString("&", prefix = "$name?", transform = { (key, value) ->
+                    "${URLEncoder.encode(key, StandardCharsets.UTF_8.name())}=" +
+                        URLEncoder.encode(value!!, StandardCharsets.UTF_8.name())
+                })
+                .removeSuffix("?")
+
         private const val UNKNOWN = "unknown"
         private const val MANUAL = "manual"
         private const val CSV = "csv"
