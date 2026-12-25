@@ -426,10 +426,13 @@ class DatabaseProvider : ContentProvider() {
                         val typeMap = allMeasurementTypes.associateBy { it.key }
 
                         // Find the existing measurement
-                        val existingMeasurementWithValues = databaseRepository
+                        val candidates = databaseRepository
                             .getMeasurementsWithValuesForUser(targetUserIdFromUri)
                             .first()
-                            .find { it.measurement.timestamp == datetimeToUpdate }
+                            .filter { it.measurement.timestamp == datetimeToUpdate }
+                        val existingMeasurementWithValues = candidates.firstOrNull {
+                            valueSource != null && it.measurement.source.encode() == valueSource
+                        } ?: candidates.singleOrNull()
 
                         if (existingMeasurementWithValues == null) {
                             LogManager.d(TAG, "No measurement found to update for user $targetUserIdFromUri at datetime $datetimeToUpdate.")
@@ -617,8 +620,13 @@ class DatabaseProvider : ContentProvider() {
                 }
                 return runBlocking {
                     try {
-                        val target = databaseRepository.getMeasurementsWithValuesForUser(userId).first()
-                            .find { it.measurement.timestamp == datetime }
+                        val source = selectionArgs.getOrNull(1)?.takeIf { it.isNotBlank() }
+                            ?.let { MeasurementSource.Provider(callingPackage ?: "unknown", it).encode() }
+                        val candidates = databaseRepository.getMeasurementsWithValuesForUser(userId).first()
+                            .filter { it.measurement.timestamp == datetime }
+                        val target = if (source != null) candidates.find {
+                            it.measurement.source.encode() == source
+                        } else candidates.singleOrNull()
                         if (target == null) {
                             LogManager.d(TAG, "No measurement to delete for user $userId at $datetime.")
                             return@runBlocking 0

@@ -23,6 +23,7 @@ import com.google.common.truth.Truth.assertThat
 import com.health.openscale.core.data.ActivityLevel
 import com.health.openscale.core.data.GenderType
 import com.health.openscale.core.data.InputFieldType
+import com.health.openscale.core.data.Measurement
 import com.health.openscale.core.data.MeasurementRecordKind
 import com.health.openscale.core.data.MeasurementSource
 import com.health.openscale.core.data.MeasurementType
@@ -163,6 +164,13 @@ class MigrationTest {
         assertThat(migrated.goalValue).isWithin(0.01f).of(78f)
         assertThat(migrated.goalTargetDate).isEqualTo(1751328000000L)
         assertThat(migrated.startDate).isEqualTo(RoomTestSupport.V16_MEASUREMENT_TIMESTAMP)
+
+        repo.insertMeasurement(Measurement(
+            userId = 1,
+            timestamp = RoomTestSupport.V16_MEASUREMENT_TIMESTAMP,
+            source = MeasurementSource.Provider("other.app", "record?id=2")
+        ))
+        assertThat(repo.getMeasurementsWithValuesForUser(1).first()).hasSize(2)
     }
 
     /** MIGRATION_17_18 adds the photo type behind the existing rows, enabled and unpinned. */

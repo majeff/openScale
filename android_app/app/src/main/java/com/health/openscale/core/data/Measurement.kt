@@ -30,7 +30,7 @@ import androidx.room.*
     ],
     indices = [
         Index("userId"),
-        Index(value = ["userId", "timestamp"], unique = true)
+        Index(value = ["userId", "timestamp", "source"], unique = true)
     ]
 )
 data class Measurement(

@@ -76,6 +76,27 @@ class DatabaseProviderClinicalTest {
         }
 
     @Test
+    fun sameTimestampDifferentProviderSourcesRemainDistinct(): Unit = runBlocking {
+        val first = values(1_000L, """[{"identity":"builtin.heart_rate","value":70}]""").apply {
+            put("source", "Health Connect?externalId=record-a")
+        }
+        val second = values(1_000L, """[{"identity":"builtin.heart_rate","value":72}]""").apply {
+            put("source", "Health Connect?externalId=record-b")
+        }
+        provider.insert(uri, first)
+        provider.insert(uri, second)
+
+        val saved = repo.getMeasurementsWithValuesForUser(userId).first()
+        assertThat(saved).hasSize(2)
+        assertThat(saved.map { it.measurement.timestamp }).containsExactly(1_000L, 1_000L)
+        assertThat(saved.map { (it.measurement.source as com.health.openscale.core.data.MeasurementSource.Provider).service })
+            .containsExactlyElementsIn(setOf(
+                "Health Connect?externalId=record-a",
+                "Health Connect?externalId=record-b"
+            ))
+    }
+
+    @Test
     fun insertsClinicalReadingsWithoutInventingWeight() = runBlocking {
         provider.insert(uri, values(1_000L, """[
             {"identity":"builtin.systolic_pressure","value":120},
